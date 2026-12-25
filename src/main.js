@@ -172,7 +172,7 @@ const start = async () => {
   function light(dt) {
     const was = night; night += (nightGoal - night) * (1 - exp(-dt * 3.2)); if (abs(night - was) < 1e-5 && was !== 0) return; const n = night, d = 1 - n;
     v.scene.environment = n > .5 ? v.envNight : v.envDay; v.scene.environmentIntensity = n > .5 ? clamp((n - .5) * 2) * 1.0 : clamp(1 - n * 1.9, .03, 1);
-    v.key.intensity = 1.5 * d * d + .05 * n; v.back.material.uniforms.a.value.lerpColors(day.a, dark.a, n); v.back.material.uniforms.b.value.lerpColors(day.b, dark.b, n);
+    v.key.intensity = 1.5 * d * d * d; v.back.material.uniforms.a.value.lerpColors(day.a, dark.a, n); v.back.material.uniforms.b.value.lerpColors(day.b, dark.b, n);
     const g = ease(clamp(n * 1.4 - .4)); m.lume.emissiveIntensity = 1.5 * g; m.dial.emissiveIntensity = 1.15 * g; for (const l of lumes) l.intensity = 7 * g; v.bloom.strength = .07 + .22 * g; v.bloom.threshold = 2.4 - 1.9 * g;
   }
 
