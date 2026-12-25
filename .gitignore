@@ -1,3 +1,4 @@
 vendor/
 shots/
 __pycache__/
+dist/

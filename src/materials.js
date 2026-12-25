@@ -62,6 +62,7 @@ export function makeMaterials() {
   m.hair = metal('#3a62d8', .2);
   m.mainspring = metal('#8fa0b8', .22);
   m.case = metal('#cfcfd0', .06); m.caseBrush = metal('#b9b9bb', .26);
+  m.lug = metal('#c4c4c6', .3, { anisotropy: .8, anisotropyRotation: PI / 2 });
   m.enamel = P({ color: '#f4efe4', metalness: 0, roughness: .5, specularIntensity: .55, clearcoat: .22, clearcoatRoughness: .05 });
   m.lume = P({ color: '#e9efd9', metalness: 0, roughness: .6, emissive: '#59ffc0', emissiveIntensity: 0 });
   m.leather = P({ side: THREE.DoubleSide, color: '#43191a', metalness: 0, roughness: .62, normalMap: scale(grain(1.1), 9), sheen: .3, sheenRoughness: .5, sheenColor: new THREE.Color('#a86a5e') });

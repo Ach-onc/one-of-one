@@ -18,7 +18,7 @@ ph.ratchet = 0; ph.crownW = mate(P.barrel, N.ratchet, 0, P.crown, N.crown);
 export const phases = ph;
 
 // ---- bridge shapes as distance fields. feet = where they stand on the mainplate
-export const feet = { b1: [14.1, -3.6], b2: [-2.0, 14.2], t1: [-13.1, 5.4], t2: [5.0, -3.9], t3: [-13.4, -4.4], e1: [-11.7, -9.0], k1: [10.6, -9.9], k2: [11.7, -7.1], p1: [-2.3, -12.6], p2: [-1.75, -4.75] };
+export const feet = { b1: [14.1, -3.6], b2: [-2.0, 14.2], t1: [-13.1, 5.4], t2: [5.25, -4.05], t3: [-13.4, -4.4], e1: [-11.7, -9.0], k1: [10.6, -9.9], k2: [11.7, -7.1], p1: [-2.3, -12.6], p2: [-1.75, -4.75] };
 const rim = sd.circle(0, 0, 16.0), F = feet;
 export const bridges = {
   barrelBridge: { z: Z.bridge, feet: [['b1', 1.75], ['b2', 1.8]], f: sd.cut(.5, sd.and(.3, sd.or(3.2, sd.circle(...P.barrel, 3.3), sd.cap(P.barrel, F.b2, 2.3, 2.0), sd.cap(P.crown, F.b1, 2.5, 1.85), sd.cap(P.barrel, P.crown, 2.8, 2.6)), rim), sd.cap([11.0, 0], [18, 0], 1.0)) },
@@ -204,9 +204,10 @@ export function buildParts(m, dialTex, sign, backTex) {
   p = part('case', { name: 'Case', text: 'Forty-one millimetres of polished steel.', lift: 0, keep: true });
   p.add(m.case, lathe([[17.35, -2.4], [17.9, -3.0], [18.9, -3.0], [19.9, -1.9], [20.1, -1.3]], 200));
   p.add(m.caseBrush, lathe([[20.1, -1.3], [20.45, -.9], [20.45, 4.2], [20.1, 4.68]], 200));
-  { const lug = s => { const a = []; for (const sx of [-1, 1]) { const o = rounded([[sx * 9.9, s * 14], [sx * 13.6, s * 13], [sx * 13.3, s * 21], [sx * 12.6, s * 24.4], [sx * 10.2, s * 24.4], [sx * 9.9, s * 20]], [0, 0, 6, 1.1, .8, 3], 12); const g = extrude([o], -1, 3.4, { bevel: .45, bottomBevel: .2 }); const q = g.attributes.position; for (let i = 0; i < q.count; i++) { const y = Math.abs(q.getY(i)), t = Math.max(0, y - 16); q.setZ(i, q.getZ(i) - t * t * .045); } g.computeVertexNormals; a.push(g); } return a; };
-    for (const g of [...lug(1), ...lug(-1)]) { g.deleteAttribute('color'); p.add([m.case, m.case, m.caseBrush, m.case], g); }
+  { const lug = s => { const a = []; for (const sx of [-1, 1]) { const o = rounded([[sx * 9.9, s * 14], [sx * 13.6, s * 13], [sx * 13.3, s * 21], [sx * 12.6, s * 24.4], [sx * 10.2, s * 24.4], [sx * 9.9, s * 20]], [0, 0, 6, 1.1, .8, 3], 12); const g = extrude([o], -1, 3.4, { bevel: .8, bottomBevel: .2 }); const q = g.attributes.position; for (let i = 0; i < q.count; i++) { const y = Math.abs(q.getY(i)), t = Math.max(0, y - 16); q.setZ(i, q.getZ(i) - t * t * .045); } g.computeVertexNormals; a.push(g); } return a; };
+    for (const g of [...lug(1), ...lug(-1)]) { g.deleteAttribute('color'); p.add([m.lug, m.case, m.caseBrush, m.case], g); }
     for (const s of [-1, 1]) { const g = cyl(.75, -10, 10); g.rotateY(PI / 2); p.add(m.steelSide, g, 0, s * 22.6, -1.2); } }
+  p.add(m.steelSide, lathe([[17.36, -1.5], [17.36, -.35], [16.62, -.35], [16.62, -1.5], [17.36, -1.5]], 200)); // ring that seats the movement
   p.add(m.case, lathe([[20.1, 4.68], [17.35, 4.7]], 200)); p.add(m.steelSide, lathe([[17.35, 4.7], [17.35, -2.4]], 160)); p.done();
   p = part('bezel', { name: 'Bezel and sapphire', text: 'Clear sapphire, second only to diamond for scratches.', lift: 58, keep: false });
   p.add(m.case, lathe([[17.4, 4.7], [20.0, 4.7], [20.0, 5.0], [19.75, 5.2], [19.55, 6.3], [18.9, 7.0], [18.0, 7.25], [17.5, 7.1], [17.42, 6.9]], 200)); p.add(m.caseBrush, lathe([[17.42, 6.9], [17.05, 5.3], [17.4, 5.2], [17.4, 4.7]], 200)); p.done();
