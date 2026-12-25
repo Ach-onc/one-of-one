@@ -25,6 +25,7 @@ const start = async () => {
   for (const p of list) watch.add(p.group); v.scene.add(watch);
 
   // ---------- who sits on top of whom, and somewhere to put things down
+  const SMALL = new Set(['pallet', 'escape', 'click', 'cannon', 'minuteW', 'hourW', 'secondsHand', 'minuteHand', 'hourHand', 'spring', 'crownW', 'stem']);
   const pick = [];
   for (const p of list) {
     p.out = 0; p.want = 0; p.hop = 0; p.x = 0; p.vis = 0; p.box = new THREE.Box3().setFromObject(p.group);
@@ -35,16 +36,19 @@ const start = async () => {
   const over = (a, b) => a.max.x > b.min.x && a.min.x < b.max.x && a.max.y > b.min.y && a.min.y < b.max.y;
   for (const p of list) p.above = list.filter(q => q !== p && !q.keep && q.lift > p.lift && over(p.box, q.box));
   // where parts go when they are out: beside the watch for a few, a neat flat-lay for many
-  const FLAT = { bezel: [-59, 0], dial: [-59, 0], hourHand: [-66.5, 0], minuteHand: [-60, 0], secondsHand: [-53.5, -1], barrel: [-29.5, 15.5], centre: [-29.5, 1.5], third: [-29.5, -10], fourth: [-29.5, -20.3],
+  const FLAT = { bezel: [-59, 0], dial: [-59, 0], hourHand: [-54, 0], minuteHand: [-60, 0], secondsHand: [-49.5, -1], barrel: [-29.5, 15.5], centre: [-29.5, 1.5], third: [-29.5, -10], fourth: [-29.5, -20.3],
     trainBridge: [40, 16], barrelBridge: [35.5, -3.5], balanceCock: [57.5, 1.5], escapeBridge: [58, 11.5], palletBridge: [68.5, 13], balance: [31.5, -21], spring: [41, -21], ratchet: [51.5, -20], crownW: [61.5, -21], escape: [51.5, -9.5], pallet: [59.5, -9.5], click: [67.5, -10.5], gauge: [55, 19.5], minuteW: [69.5, -21], hourW: [69.5, 2.5], cannon: [69.5, -4] };
+  // the same on a tall screen: four corners around the watch
+  const TALL = { bezel: [-30, 40], dial: [-30, 40], minuteHand: [-31, 40], hourHand: [-25, 40], secondsHand: [-20.5, 39], barrel: [22, 48], centre: [39, 48], third: [23, 33], fourth: [39, 33],
+    trainBridge: [-33, -30], barrelBridge: [-35, -52], escapeBridge: [-17, -43], palletBridge: [-16, -57], balanceCock: [32, -28], balance: [19, -41], spring: [31, -41], escape: [42, -41], ratchet: [19, -53], crownW: [31, -52], gauge: [42, -52], pallet: [17, -63], click: [25, -63], cannon: [31, -63], minuteW: [37, -63], hourW: [44, -63] };
   const near = []; for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) for (const q of [-1, 1]) near.push([q * (30 + c * 12), 12 - r * 12]); near.sort((a, b) => abs(a[0]) - abs(b[0]) || abs(a[1]) - abs(b[1]));
   const wide = () => v.w / v.h > 1, BIG = { bezel: [-45, 0], dial: [-45, 0], barrelBridge: [33, 0], trainBridge: [34, 6], balanceCock: [32, -8], barrel: [-29, 6] }; let need = 1;
   function layout() {
     const outs = list.filter(p => p.want), many = outs.length > 5; let w = 0, h = 0, i = 0;
-    for (const p of outs) { const q = many ? FLAT[p.id] : BIG[p.id] || null; if (q) p.slot = q; else { if (!p.near) { const used = outs.map(o => o.near); while (used.includes(near[i])) i++; p.near = near[i % near.length]; } p.slot = p.near; } const r = p.box.getSize(new THREE.Vector3()), s = slotOf(p); w = max(w, abs(s[0]) + r.x / 2 + 2); h = max(h, abs(s[1]) + r.y / 2 + 4); }
-    for (const p of list) if (!p.want) p.near = null; need = max(1, w / (28.5 * v.w / v.h), h / 28.5);
+    for (const p of outs) { const q = !wide() ? TALL[p.id] : many ? FLAT[p.id] : BIG[p.id] || null; if (q) p.slot = q; else { if (!p.near) { const used = outs.map(o => o.near); while (used.includes(near[i])) i++; p.near = near[i % near.length]; } p.slot = p.near; } const r = p.box.getSize(new THREE.Vector3()), s = slotOf(p); w = max(w, abs(s[0]) + r.x / 2 + 2); h = max(h, abs(s[1]) + r.y / 2 + 4); }
+    for (const p of list) if (!p.want) p.near = null; { const hh = base() * Math.tan(FOV / 2); need = max(1, w / (hh * v.w / v.h), h / hh / (wide() ? 1 : 1 - ($('bar').offsetHeight + 80) / v.h)); }
   }
-  const slotOf = p => wide() ? p.slot : [p.slot[1] * 1.0, -p.slot[0] * 1.02];
+  const slotOf = p => p.slot;
 
   // ---------- state
   const cam = { yaw: -.34, pitch: .16, d: 1, x: 0, y: 0, z: 1.5 }, goal = { ...cam }, HOME = { yaw: 0, pitch: 0, d: 1, x: 0, y: 0, z: 1.5 };
@@ -118,7 +122,7 @@ const start = async () => {
     const low = tour >= 0 ? $('cap').offsetHeight + 30 : photo ? 0 : $('bar').offsetHeight + 30 + (v.w <= 1180 && !$('card').hidden ? $('card').offsetHeight + 10 : 0); const flat = max(ease(clamp((.3 - cos(y) * cos(p)) / .5)), ease(clamp(e * 3))); strapK += (flat - strapK) * (calm ? 1 : 1 - exp(-dt * 4)); parts.strap.spin.children.forEach(c => { if (c.morphTargetInfluences) c.morphTargetInfluences[0] = strapK; });
     lowS += (low - lowS) * k; const up = -lowS / v.h * d * Math.tan(FOV / 2) * (v.w > 1180 && tour < 0 ? .75 : 1);
     v.cam.position.set(cam.x + d * sin(y) * cos(p), cam.y + d * sin(p), z + d * cos(y) * cos(p)); v.cam.lookAt(cam.x, cam.y, z);
-    v.cam.translateY(up);
+    v.cam.translateY(up); v.back.position.copy(v.cam.position);
     const s = v.key.shadow.camera, R = 26 + 26 * e + max(0, need - 1) * 60 * outEase; if (abs(s.right - R) > .5) { s.left = -R; s.right = R; s.top = R; s.bottom = -R; s.updateProjectionMatrix(); } v.key.target.position.set(0, 0, e * 20); v.key.position.set(-48, 62, 72 + e * 20);
   }
   let sway = 0, strapK = 0, outEase = 0, lowS = 80, photo = null;
@@ -162,12 +166,14 @@ const start = async () => {
   }
 
   // ---------- light
-  const day = { a: new THREE.Color('#d9a088'), b: new THREE.Color('#8f4a3c') }, dark = { a: new THREE.Color('#141c22'), b: new THREE.Color('#05070a') }, lumeL = new THREE.PointLight('#5affc4', 0, 60, 1.2); lumeL.position.set(-3, 5, 26); v.scene.add(lumeL);
+  const day = { a: new THREE.Color('#d9a088'), b: new THREE.Color('#8f4a3c') }, dark = { a: new THREE.Color('#141c22'), b: new THREE.Color('#05070a') }, lumes = [0, 1, 2].map(i => {
+    const l = new THREE.SpotLight('#5affc4', 0, 60, .74, .25, 1.2), a = 1.2 + i * TAU / 3; l.position.set(8 * cos(a), 8 * sin(a), 24); l.target.position.set(0, 0, 3); v.scene.add(l, l.target); return l;
+  });   // the glowing numbers light the inside. Cones, so it doesn't leak through the case
   function light(dt) {
     const was = night; night += (nightGoal - night) * (1 - exp(-dt * 3.2)); if (abs(night - was) < 1e-5 && was !== 0) return; const n = night, d = 1 - n;
     v.scene.environment = n > .5 ? v.envNight : v.envDay; v.scene.environmentIntensity = n > .5 ? clamp((n - .5) * 2) * 1.0 : clamp(1 - n * 1.9, .03, 1);
     v.key.intensity = 1.5 * d * d + .05 * n; v.back.material.uniforms.a.value.lerpColors(day.a, dark.a, n); v.back.material.uniforms.b.value.lerpColors(day.b, dark.b, n);
-    const g = ease(clamp(n * 1.4 - .4)); m.lume.emissiveIntensity = 1.5 * g; m.dial.emissiveIntensity = 1.15 * g; lumeL.intensity = 40 * g; v.bloom.strength = .07 + .22 * g; v.bloom.threshold = 2.4 - 1.9 * g;
+    const g = ease(clamp(n * 1.4 - .4)); m.lume.emissiveIntensity = 1.5 * g; m.dial.emissiveIntensity = 1.15 * g; for (const l of lumes) l.intensity = 7 * g; v.bloom.strength = .07 + .22 * g; v.bloom.threshold = 2.4 - 1.9 * g;
   }
 
   // ---------- readouts
@@ -181,10 +187,17 @@ const start = async () => {
 
   // ---------- input
   const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(); ray.firstHitOnly = true;
-  function hit(x, y) { mouse.set(x / v.w * 2 - 1, 1 - y / v.h * 2); ray.setFromCamera(mouse, v.cam); const h = ray.intersectObjects(pick.filter(c => c.userData.part.group.visible), false)[0]; return h?.object.userData.part || null; }
+  let hovered = null, hovAt = [0, 0];   // clicking takes the part the label is showing, even if it swung away meanwhile
+  function hit(x, y, r = 9) {
+    const on = pick.filter(c => c.userData.part.group.visible), at = (x, y) => { mouse.set(x / v.w * 2 - 1, 1 - y / v.h * 2); ray.setFromCamera(mouse, v.cam); return ray.intersectObjects(on, false)[0]?.object.userData.part || null; };
+    const p = at(x, y); if (p && !['plate', 'case', 'strap', 'bezel', 'dial'].includes(p.id)) return p;
+    // just missed something small? take the nearest small part instead of the big thing behind it
+    for (const k of [.5, 1]) for (let i = 0; i < 8; i++) { const q = at(x + r * k * cos(i * PI / 4), y + r * k * sin(i * PI / 4)); if (q && (SMALL.has(q.id))) return q; }
+    return p;
+  }
   const ptr = new Map(); let moved = 0, pinch = 0, onCrown = false, downPart = null, mx = -1, my = -1;
   const wake = () => { idle = 0; snd.start(); };
-  canvas.addEventListener('pointerdown', e => { if (photo) return; wake(); canvas.setPointerCapture(e.pointerId); ptr.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; downPart = hit(e.clientX, e.clientY); onCrown = downPart?.id === 'stem' && ptr.size === 1; canvas.classList.add('grab'); $('tip').hidden = true; if (ptr.size === 2) { const [a, b] = [...ptr.values()]; pinch = hypot(a[0] - b[0], a[1] - b[1]); } });
+  canvas.addEventListener('pointerdown', e => { if (photo) return; wake(); canvas.setPointerCapture(e.pointerId); ptr.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; downPart = hovered && e.pointerType !== 'touch' && hypot(e.clientX - hovAt[0], e.clientY - hovAt[1]) < 4 ? hovered : hit(e.clientX, e.clientY, e.pointerType === 'touch' ? 18 : 9); onCrown = downPart?.id === 'stem' && ptr.size === 1; canvas.classList.add('grab'); $('tip').hidden = true; if (ptr.size === 2) { const [a, b] = [...ptr.values()]; pinch = hypot(a[0] - b[0], a[1] - b[1]); } });
   canvas.addEventListener('pointermove', e => {
     mx = e.clientX; my = e.clientY; const o = ptr.get(e.pointerId); if (!o) return; idle = 0; const dx = e.clientX - o[0], dy = e.clientY - o[1]; ptr.set(e.pointerId, [e.clientX, e.clientY]); moved += abs(dx) + abs(dy);
     if (ptr.size === 2) { const [a, b] = [...ptr.values()], d = hypot(a[0] - b[0], a[1] - b[1]); if (pinch) goal.d = clamp(goal.d * pinch / d, .1, 1.7); pinch = d; return; }
@@ -255,7 +268,7 @@ const start = async () => {
     const e0 = mv.events.length ? mv.events[mv.events.length - 1].t : 0, mt = mv.t, a0 = mv.al; mv.advance(dt * speed);
     for (const e of mv.events) if (e.t > e0 && e.t >= mt - 1e-9) snd.tick(e, (e.t - mt) / speed, speed);
     snd.whirr(mv.missing() ? (mv.vfree * PER.barrel * .12) : 0);
-    if (mx >= 0 && !ptr.size && frames % 3 === 0 && tour < 0) hoverSet(hit(mx, my), mx, my);
+    if (mx >= 0 && !ptr.size && frames % 3 === 0 && tour < 0) { hoverSet(hovered = hit(mx, my), mx, my); hovAt = [mx, my]; }
     pose(dt); light(dt); place(dt); autofocus(dt); v.render(); if (frames % 6 === 0) health();
     const dead = mv.turns <= 0 && !mv.gone.size; if (dead && !winding && frames % 400 === 60) note('Out of power. Hold Wind to bring it back.', 6000);
     // settle on the best quality this machine can hold
@@ -266,6 +279,7 @@ const start = async () => {
     requestAnimationFrame(frame);
   }
   window.watch = { mv, parts, goal, cam, pull, select, closer, home, setSpeed, step, endTour, sync, v, m, get speed() { return speed; }, set apart(x) { apartGoal = apart = x; }, set night(x) { if (!!x !== !!nightGoal) $('night').click(); night = x ? .999 : .001; }, get level() { return level; }, hand: () => [wrap(parts.hourHand.spin.rotation.z), wrap(parts.minuteHand.spin.rotation.z), wrap(parts.secondsHand.spin.rotation.z)], putAll, layFlat, get frames() { return frames; }, jump() { Object.assign(cam, goal); }, shoot, frame, film: { target() { return new THREE.Vector3(cam.x, cam.y, cam.z + ease(clamp(apart)) * 24); }, centre() { lowS = 0; }, get apart() { return apart; }, dark(x) { nightGoal = x; night = x - .0004; light(.2); }, turn(a) { windRot += a; }, pose, light, place, autofocus, wind, set tourLift(x) { tourLift = new Set(x); }, set idle(x) { idle = x; }, snd } };
+  await Promise.race([v.warm().catch(() => { }), new Promise(r => setTimeout(r, 6000))]);
   frame();
 };
 setTimeout(start, 30);

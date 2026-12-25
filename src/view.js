@@ -11,7 +11,7 @@ import { studio } from './materials.js';
 
 const VS = 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}';
 // lens blur: each pixel gathers light from its neighbours that are out of focus
-const LENS = { uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, res: { value: new THREE.Vector2() }, near: { value: 1 }, far: { value: 900 }, focus: { value: 100 }, k: { value: 0 }, maxr: { value: 16 } }, vertexShader: VS, fragmentShader: `
+const LENS = { uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, res: { value: new THREE.Vector2() }, near: { value: 1 }, far: { value: 1200 }, focus: { value: 100 }, k: { value: 0 }, maxr: { value: 16 } }, vertexShader: VS, fragmentShader: `
 varying vec2 u;uniform sampler2D tDiffuse,tDepth;uniform vec2 res;uniform float near,far,focus,k,maxr;
 float dist(vec2 p){float z=texture2D(tDepth,p).x*2.-1.;return 2.*near*far/(far+near-z*(far-near));}
 float coc(float d){return clamp(abs(d-focus)/d*k,0.,maxr);}
@@ -26,12 +26,12 @@ export const APERTURE = .85;                                       // lens openi
 export function makeView(canvas) {
   const r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
   r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = .95; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
-  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(24, 1, 5, 900);
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(24, 1, 5, 1200);
   const pm = new THREE.PMREMGenerator(r), envDay = pm.fromEquirectangular(studio()).texture, envNight = pm.fromEquirectangular(studio([.02, .025, .035], .035)).texture;
   scene.environment = envDay; scene.environmentIntensity = 1;
   const key = new THREE.DirectionalLight('#fff1df', 1.5); key.position.set(-48, 62, 72); key.castShadow = true; key.shadow.mapSize.set(4096, 4096); key.shadow.radius = 5; key.shadow.normalBias = .035; key.shadow.bias = -.0002;
   Object.assign(key.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 10, far: 220 }); scene.add(key, key.target);
-  const back = new THREE.Mesh(new THREE.SphereGeometry(500, 32, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: true, uniforms: { a: { value: new THREE.Color('#d9a088') }, b: { value: new THREE.Color('#8f4a3c') }, res: { value: new THREE.Vector2(1, 1) }, c: { value: new THREE.Vector2(.5, .56) } }, vertexShader: 'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `uniform vec3 a,b;uniform vec2 res,c;float h(vec2 p){return fract(sin(dot(p,vec2(12.9,78.2)))*43758.5);}void main(){vec2 u=gl_FragCoord.xy/res;u-=c;u.x*=res.x/res.y;float d=smoothstep(.05,1.05,length(u*vec2(.85,1.)));gl_FragColor=vec4(mix(a,b,d)+(h(gl_FragCoord.xy)-.5)/200.,1.);}` }));
+  const back = new THREE.Mesh(new THREE.SphereGeometry(400, 32, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: true, uniforms: { a: { value: new THREE.Color('#d9a088') }, b: { value: new THREE.Color('#8f4a3c') }, res: { value: new THREE.Vector2(1, 1) }, c: { value: new THREE.Vector2(.5, .56) } }, vertexShader: 'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `uniform vec3 a,b;uniform vec2 res,c;float h(vec2 p){return fract(sin(dot(p,vec2(12.9,78.2)))*43758.5);}void main(){vec2 u=gl_FragCoord.xy/res;u-=c;u.x*=res.x/res.y;float d=smoothstep(.05,1.05,length(u*vec2(.85,1.)));gl_FragColor=vec4(mix(a,b,d)+(h(gl_FragCoord.xy)-.5)/200.,1.);}` }));
   back.renderOrder = -10; back.frustumCulled = false; scene.add(back);
   const comp = new EffectComposer(r, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 0 })), ao = new N8AOPass(scene, cam, 4, 4);
   Object.assign(ao.configuration, { aoRadius: 2.2, distanceFalloff: 1, intensity: 3.2, gammaCorrection: false, halfRes: true, transparencyAware: false, color: new THREE.Color('#1a0d08') }); ao.setQualityMode('Medium'); ao.beautyRenderTarget.samples = 4;
@@ -48,6 +48,8 @@ export function makeView(canvas) {
     ao.setQualityMode(n < 2 ? 'Medium' : 'Low'); ao.configuration.aoSamples = [16, 12, 6, 4, 4][n]; ao.configuration.denoiseIterations = n < 2 ? 2 : 1; v.simple = n > 2; r.shadowMap.needsUpdate = true; if (v.w) v.resize();
   };
   v.aim = () => { const u = lens.uniforms; u.tDepth.value = ao.beautyRenderTarget.depthTexture; u.res.value.set(ao.beautyRenderTarget.width, ao.beautyRenderTarget.height); u.focus.value = v.focus; const H = u.res.value.y; u.maxr.value = H * .02; u.k.value = APERTURE * .5 * H / (2 * Math.tan(cam.fov * Math.PI / 360) * v.focus); lens.enabled = v.blur && u.k.value * .25 > .35; };
+  // build all the shaders side by side before the first frame, instead of one after another during it
+  v.warm = async () => { const t = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }); r.setRenderTarget(t); const done = r.compileAsync(scene, cam); r.setRenderTarget(null); await done; t.dispose(); };
   v.render = () => { r.shadowMap.autoUpdate = false; if (tick++ % v.every === 0) r.shadowMap.needsUpdate = true; v.aim(); comp.render(); };
   { const g = r.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'); v.gpu = String(g.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : g.RENDERER)); }
   // --- photo: the same picture taken hundreds of times through different spots of the lens and the lamp, then averaged

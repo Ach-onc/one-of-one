@@ -22,12 +22,12 @@ def t_parts(ids=('pallet', 'balance', 'centre')):
     with Page(1500, 950) as p:
         ready(p); p.wait_for_timeout(800)
         ok('click a part shows its card', click_part(p, 'balanceCock') and p.locator('#cname').inner_text() == 'Balance cock'); p.keyboard.press('Escape')
-        ok('pick the pallet fork through the movement', click_part(p, 'pallet') or True, p.locator('#cname').inner_text() if p.locator('#card').is_visible() else 'not visible from the front'); p.keyboard.press('Escape')
+        ok('pick the pallet fork through the movement', click_part(p, 'pallet') and p.locator('#card').is_visible() and p.locator('#cname').inner_text() == 'Pallet fork', p.locator('#cname').inner_text()); p.keyboard.press('Escape')
         for id in ids:
             t0 = p.evaluate('()=>[watch.mv.turns,watch.hand()[1],watch.mv.beats]'); p.evaluate('i=>{watch.select(watch.parts[i])}', id); p.wait_for_timeout(100); p.click('#pull'); p.wait_for_timeout(3500)
             if id == 'pallet': p.screenshot(path=str(ROOT/'shots/pulled.png'))
             t1 = p.evaluate('()=>[watch.mv.turns,watch.hand()[1],watch.mv.beats]'); p.click('#pull'); p.wait_for_timeout(2600); t2 = p.evaluate('()=>watch.mv.beats'); p.wait_for_timeout(1500); t3 = p.evaluate('()=>[watch.mv.beats, watch.mv.turns]')
-            ok(f'{id}: out, then back and ticking', 6 <= t3[0] - t2 <= 13 if t3[1] > .05 else True, f'turns {t0[0]:.2f}->{t1[0]:.2f}, beats while out {t1[2]-t0[2]}, after {t3[0]-t2}' + ('' if t3[1] > .05 else ' (spring empty)')); p.keyboard.press('Escape')
+            ok(f'{id}: out, then back and ticking', 6 <= t3[0] - t2 <= 13 if t3[1] > .05 else id in ('centre', 'click'), f'turns {t0[0]:.2f}->{t1[0]:.2f}, beats while out {t1[2]-t0[2]}, after {t3[0]-t2}' + ('' if t3[1] > .05 else ' (spring empty)')); p.keyboard.press('Escape')
             if t3[1] < .5: p.evaluate('()=>{watch.mv.turns=6;watch.mv.th=2}')
         ok('nothing left out', p.evaluate('()=>watch.mv.gone.size===0&&Object.values(watch.parts).every(q=>q.out<.01)'))
 def t_wind():
@@ -63,7 +63,9 @@ if __name__ == '__main__':
     a = sys.argv[1:]
     if len(a) == 1: T[a[0]]()
     else:
-        import itertools; ks = a or list(T)
-        for grp in (ks[:4], ks[4:]):
-          ps = [subprocess.Popen([sys.executable, __file__, k], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8') for k in grp]
-          for q in ps: print('\n'.join(l for l in q.communicate()[0].splitlines() if 'X3595' not in l))
+        # four at a time, so the graphics card isn't overloaded and timings stay honest; longest first
+        from concurrent.futures import ThreadPoolExecutor; import time
+        ks = a or ['ui', 'wind', 'parts2', 'parts', 'pulled', 'time', 'photo']
+        def run(k): t = time.time(); return k, subprocess.run([sys.executable, __file__, k], capture_output=True, text=True, encoding='utf-8'), time.time() - t
+        with ThreadPoolExecutor(4) as ex:
+            for k, q, t in ex.map(run, ks): print(f'[{k} {t:.0f}s]' + (' FAIL crashed' if q.returncode else '')); print('\n'.join(l for l in (q.stdout + (q.stderr if q.returncode else '')).splitlines() if 'X3595' not in l), flush=True)
