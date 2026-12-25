@@ -1,0 +1,234 @@
+import * as THREE from 'three';
+import { computeBoundsTree, disposeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh';
+import { makeView } from './view.js';
+import { makeMaterials } from './materials.js';
+import { buildParts } from './parts.js';
+import { dialTexture, engravings } from './dial.js';
+import { Movement, PER, FULL } from './physics.js';
+import { Sound } from './audio.js';
+import { P, TAU, N, D } from './calibre.js';
+import { TOUR } from './tour.js';
+
+THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree; THREE.BufferGeometry.prototype.disposeBoundsTree = disposeBoundsTree; THREE.Mesh.prototype.raycast = acceleratedRaycast;
+const $ = id => document.getElementById(id), { sin, cos, PI, min, max, abs, exp, hypot, sign } = Math;
+const clamp = (x, a = 0, b = 1) => min(b, max(a, x)), ease = t => t * t * (3 - 2 * t), wrap = a => a - TAU * Math.round(a / TAU);
+const Q = new URLSearchParams(location.search), calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('one:' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('one:' + k, JSON.stringify(v)); } catch { } } };
+
+const start = async () => {
+  await Promise.all([document.fonts.load('500 20px Jost'), document.fonts.load('20px "Pinyon Script"')]).catch(() => { });
+  await new Promise(r => setTimeout(r, 30));
+  const canvas = $('c'), v = makeView(canvas), m = makeMaterials(), mv = new Movement(), snd = new Sound();
+  const who = { name: store.get('name', window.OWNER || '') };
+  const eng = engravings(who, ['21,600 beats an hour', '46 hours of power', '26 december 2026', 'every tick is physics']);
+  const parts = buildParts(m, dialTexture(v.r.capabilities.maxTextureSize >= 8192 && innerWidth > 700 ? 4096 : 2048), eng.cock, eng.back), list = Object.values(parts), watch = new THREE.Group();
+  for (const p of list) watch.add(p.group); v.scene.add(watch);
+
+  // ---------- who sits on top of whom, and somewhere to put things down
+  const pick = [];
+  for (const p of list) {
+    p.out = 0; p.want = 0; p.hop = 0; p.x = 0; p.vis = 0; p.box = new THREE.Box3().setFromObject(p.group);
+    p.group.traverse(c => { if (c.isMesh && !c.userData.decal && !c.userData.glass && p.id !== 'spring' && c.geometry !== p.mainspring?.geometry) { c.geometry.computeBoundsTree({ maxLeafSize: 12 }); pick.push(c); } });
+  }
+  { const g = new THREE.Mesh(new THREE.RingGeometry(.6, 2.5, 40), new THREE.MeshBasicMaterial({ visible: false })); g.position.z = 3.6; g.userData.part = parts.spring; parts.spring.spin.add(g); pick.push(g); }
+  parts.stem.box.min.x = 11;
+  const over = (a, b) => a.max.x > b.min.x && a.min.x < b.max.x && a.max.y > b.min.y && a.min.y < b.max.y;
+  for (const p of list) p.above = list.filter(q => q !== p && !q.keep && q.lift > p.lift && over(p.box, q.box));
+  const slots = []; for (let c = 0; c < 3; c++) for (let r = 0; r < 4; r++) for (const s of [1, -1]) slots.push([s * (34 + c * 13), 17 - r * 11.5]);
+  const wide = () => v.w / v.h > 1;
+  const slotOf = p => { if (p.slot == null) { const big = ['bezel', 'dial', 'trainBridge', 'barrelBridge'].includes(p.id); let i = slots.findIndex((s, i) => !list.some(q => q.slot === i)); if (i < 0) i = 0; p.slot = i; } const s = slots[p.slot]; return wide() ? s : [s[1] * 1.15, s[0] * 1.05]; };
+
+  // ---------- state
+  const cam = { yaw: -.34, pitch: .16, d: 1, x: 0, y: 0, z: 1.5 }, goal = { ...cam }, HOME = { yaw: 0, pitch: 0, d: 1, x: 0, y: 0, z: 1.5 };
+  Object.assign(goal, HOME, { yaw: -.16, pitch: .10 });
+  let speed = 1, apart = 0, apartGoal = 0, sel = null, hover = null, night = 0, nightGoal = 0, tour = -1, tourLift = new Set(), winding = 0, windRot = 0, idle = 0, lastSpring = -9, shown = 0;
+  let hand = 0, handGoal = null, sec = 0, secGoal = null, wasRun = false;
+  const now = () => { const d = new Date(); return (d.getHours() % 12) * 3600 + d.getMinutes() * 60 + d.getSeconds() + d.getMilliseconds() / 1000; };
+  const fixed = Q.has('t') ? +Q.get('t') : null, clock = () => fixed ?? now();
+  function sync(fast) {                                             // slide the hands to the right time, like pulling the crown
+    const s = clock(), wantM = -s / 3600 * TAU, wantS = -(s % 60) / 60 * TAU; let e = wantM - mv.angle('centre') - hand; e -= 12 * TAU * Math.round(e / (12 * TAU));
+    handGoal = hand + e; secGoal = sec + wrap(wantS - mv.angle('fourth') - sec); if (fast) { hand = handGoal; sec = secGoal; handGoal = secGoal = null; }
+  }
+  // it keeps running down while the page is closed, like the real thing
+  const last = store.get('last', null); mv.turns = FULL * .92;
+  if (last && fixed == null) { const h = (Date.now() - last.t) / 3.6e6; mv.turns = max(0, last.turns - h * 3600 * 6 / 30 / PER.barrel); if (mv.turns < .02) { mv.turns = 0; mv.th = mv.om = 0; mv.amp = 0; } }
+  setInterval(() => { if (!mv.gone.size) store.set('last', { t: Date.now(), turns: mv.turns }); }, 5000);
+  if (mv.turns > 0) mv.advance(.4); sync(true);
+
+  let noteT; const note = (s, ms = 4200) => { const n = $('note'); n.textContent = s; n.classList.add('show'); clearTimeout(noteT); noteT = setTimeout(() => n.classList.remove('show'), ms); };
+
+  // ---------- taking parts out and putting them back
+  const SAY = {
+    pallet: 'Nothing is holding the wheels back now. Watch the hands.', balance: 'No heartbeat, so everything stops.', spring: 'Nothing pulls the balance back any more. It dies out.',
+    escape: 'Nothing left to catch the wheels. They run free.', fourth: 'The chain is broken. The spring unwinds into thin air.', third: 'The chain is broken. The spring unwinds into thin air.', centre: 'The chain is broken. The spring lets go all at once.',
+    barrel: 'That was the engine.', click: 'The mainspring just let go.', ratchet: 'The mainspring just let go.',
+  };
+  const CHAINED = { balance: ['spring'], barrelBridge: ['click', 'ratchet', 'crownW'], trainBridge: ['minuteW'] };
+  function pull(p, on = p.want === 0, quiet) {
+    if (p.keep || p.id === 'stem' || on === !!p.want) return;
+    p.want = on ? 1 : 0; for (const q of p.above) if (!q.want) q.hopT = 1; p.hopT = 0; snd.thunk();
+    if (on) { slotOf(p); setTimeout(() => { if (!p.want) return; act(p.id, true); }, calm ? 0 : 420); if (!quiet && SAY[p.id]) note(SAY[p.id], 5000); }
+    else setTimeout(() => { if (!p.want) act(p.id, false); }, calm ? 0 : 800);
+    if (CHAINED[p.id] && on) for (const c of CHAINED[p.id]) pull(parts[c], true, true);
+    if (p.id === 'spring' && !on && parts.balance.want) pull(parts.balance, false, true);
+    if (p.id === 'balance' && !on) pull(parts.spring, false, true);
+    if (['click', 'ratchet', 'crownW'].includes(p.id) && !on && parts.barrelBridge.want) pull(parts.barrelBridge, false, true);
+    if (p.id === 'minuteW' && !on && parts.trainBridge.want) pull(parts.trainBridge, false, true);
+    refresh();
+  }
+  const WHEELS = ['barrel', 'centre', 'third', 'fourth', 'escape'];
+  function act(id, off) {
+    const before = Object.fromEntries(WHEELS.map(w => [w, mv.angle(w) + parts[w].vis])), hadBreak = mv.missing();
+    if (off) mv.gone.add(id); else mv.gone.delete(id);
+    if (id === 'balance' && off) { mv.om = 0; } if (id === 'balance' && !off) { mv.th = 1.9; mv.om = 0; }
+    if (id === 'spring' && !off && abs(mv.th) < 1.5) { mv.th = 1.9; mv.om = 0; }
+    if (hadBreak && !mv.missing()) { for (const k in mv.driven) mv.driven[k] = 0; mv.vfree = 0; mv.relock(); mv.th = max(1.9, abs(mv.th)); for (const w of WHEELS) parts[w].vis = wrap(before[w] - mv.angle(w)); }
+    if (!mv.gone.size && !off) setTimeout(() => { if (!mv.gone.size && speed === 1) sync(); }, 300);
+  }
+  const putAll = () => list.forEach(p => p.want && pull(p, false, true));
+
+  // ---------- highlight
+  const glow = new Map(); const lit = (p, k) => p?.group.traverse(c => { if (!c.isMesh || c.userData.decal || c.userData.glass || !c.material.color && !Array.isArray(c.material)) return; const one = x => { if (!glow.has(x)) { const y = x.clone(); y.emissive = new THREE.Color('#ff7a4a'); y.emissiveMap = null; y.emissiveIntensity = .14; glow.set(x, y); } return glow.get(x); }; if (k) { c.userData.mat ??= c.material; c.material = Array.isArray(c.userData.mat) ? c.userData.mat.map(one) : one(c.userData.mat); } else if (c.userData.mat) { c.material = c.userData.mat; c.userData.mat = null; } });
+  function select(p) { if (sel === p) return; if (sel) lit(sel, false); sel = p; if (p) { lit(p, true); } refresh(); }
+  function refresh() {
+    $('card').hidden = !sel || tour >= 0; if (sel) { $('cname').textContent = sel.name; $('ctext').textContent = sel.text; const b = $('pull'); b.hidden = sel.keep || sel.id === 'stem'; b.textContent = sel.want ? 'Put it back' : 'Pull it out'; }
+    $('home').hidden = tour >= 0 || !(list.some(p => p.want) || goal.d < .8 || apartGoal > .02 || abs(goal.x) + abs(goal.y) > 1); $('home').textContent = list.some(p => p.want) ? 'Put everything back' : 'Whole watch';
+  }
+
+  // ---------- camera
+  const FOV = 24 * PI / 180;
+  function base() { const a = v.w / v.h, fit = a > 1 ? 28.5 : 24.5 / a * (a < .7 ? 1.02 : 1.0); return max(fit, 28.5) / Math.tan(FOV / 2); }
+  function place(dt) {
+    const k = calm ? 1 : 1 - exp(-dt * 5.5); for (const i in cam) cam[i] += (goal[i] - cam[i]) * k;
+    apart += (apartGoal - apart) * (calm ? 1 : 1 - exp(-dt * 7));
+    idle += dt; const sw = calm || Q.has('still') ? 0 : clamp((idle - 1) / 4), t = performance.now() / 1000, any = outEase * (wide() ? .42 : .75), e = ease(clamp(apart));
+    const y = cam.yaw + sw * .07 * sin(t * .31), p = cam.pitch + sw * .045 * sin(t * .23 + 1), d = base() * cam.d * (1 + any * (1 - min(1, abs(1 - cam.d))) + e * .55), z = cam.z + e * 24;
+    const up = v.w < 1080 && tour < 0 ? -.10 * d * Math.tan(FOV / 2) * (v.h > v.w ? 1.25 : .9) : tour >= 0 ? -.16 * d * Math.tan(FOV / 2) : -.055 * d * Math.tan(FOV / 2);
+    v.cam.position.set(cam.x + d * sin(y) * cos(p), cam.y + d * sin(p), z + d * cos(y) * cos(p)); v.cam.lookAt(cam.x, cam.y, z);
+    v.cam.translateY(up);
+    const s = v.key.shadow.camera, R = 26 + 26 * e + 20 * outEase; if (abs(s.right - R) > .5) { s.left = -R; s.right = R; s.top = R; s.bottom = -R; s.updateProjectionMatrix(); } v.key.target.position.set(0, 0, e * 20); v.key.position.set(-48, 62, 72 + e * 20);
+  }
+  let outEase = 0;
+  const home = () => { Object.assign(goal, HOME); apartGoal = 0; $('apart').value = 0; };
+  function closer(p) { const b = p.box, c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3()); if (p.want) { const q = slotOf(p); c.x = q[0]; c.y = q[1]; } if (p.id === 'stem') c.x = 20; const r = max(s.x, s.y) / 2; goal.x = c.x; goal.y = c.y; goal.d = clamp((r * 1.9 + 1.5) / 28.5, .1, 1); goal.yaw = .28; goal.pitch = -.32; idle = 0; refresh(); }
+
+  // ---------- moving everything
+  const hs = parts.spring.hair, ms = parts.barrel.mainspring, SP = 13 * TAU, S0 = 62 * PI / 180;
+  function hairspring(th) { hs.set(u => { const a = S0 - SP * (1 - u) + th * (1 - u), s = sin(PI * u), r = .5 + 1.95 * u + .0145 * th * s, w = .02 * th * s; return [r * cos(a) - w * cos(S0), r * sin(a) - w * sin(S0)]; }); }
+  function mainspring() {
+    const f = clamp(mv.turns / FULL), n = 1500, r1 = 6.28, A = 18.6, R = new Float64Array(n + 1), W = new Float64Array(n + 1); let a = 0;
+    for (let i = 0; i <= n; i++) { const u = i / n, tight = Math.sqrt(1.55 * 1.55 + u * A), loose = Math.sqrt(r1 * r1 - A + u * A), k = ease(clamp((u - (f - .06) * 1.0) / .12)); let r = tight + (loose - tight) * (f > .98 ? ease(clamp((u - .985) / .015)) : k * (1 - f) + (1 - f) * .0 + ease(clamp((u - .97) / .03)) * f); r = max(r, tight); if (u < .02) r = 1.0 + (r - 1.0) * ease(u / .02); R[i] = r; }
+    const L = PI * A / .2; for (let i = n - 1; i >= 0; i--) { a -= L / n / ((R[i] + R[i + 1]) / 2) * .62; W[i] = a; } ms.set(u => { const i = Math.round(u * n); return [R[i] * cos(W[i]), R[i] * sin(W[i])]; });
+  }
+  const rot = (id, a) => { parts[id].spin.rotation.z = a; };
+  function pose(dt) {
+    for (const w of WHEELS) { const p = parts[w]; p.vis *= exp(-dt * 9); rot(w, (mv.gone.has(w) ? p.rest ??= mv.angle(w) : (p.rest = null, mv.angle(w))) + p.vis + (w === 'escape' ? p.escOff : 0)); }
+    rot('pallet', parts.pallet.escOff + mv.phi); rot('balance', parts.balance.escOff + mv.th); hairspring(mv.gone.has('spring') ? 0 : mv.th);
+    if (abs(mv.turns - lastSpring) > .012) { mainspring(); lastSpring = mv.turns; }
+    const kh = calm ? 1 : 1 - exp(-dt * 6);
+    if (handGoal != null) { hand += (handGoal - hand) * kh; sec += (secGoal - sec) * kh; if (abs(handGoal - hand) < 1e-5 && abs(secGoal - sec) < 1e-4) { hand = handGoal; sec = secGoal; handGoal = null; } }
+    const a = mv.angle('centre') + parts.centre.vis + hand; rot('minuteHand', a); rot('cannon', a); rot('minuteW', -a * N.cannon / N.minute); rot('hourW', a / 12); rot('hourHand', a / 12); rot('secondsHand', mv.angle('fourth') + parts.fourth.vis + sec);
+    const wr = windRot - (mv.clickSpin || 0) * TAU; rot('ratchet', wr); rot('crownW', -wr * N.ratchet / N.crown); parts.stem.axis.rotation.x = wr * N.ratchet / 12;
+    const tooth = (wr / TAU * N.ratchet % 1 + 1) % 1; rot('click', parts.click.want ? 0 : -.13 * (tooth < .85 ? tooth / .85 : (1 - tooth) / .15));
+    let anyOut = 0; const e = ease(clamp(apart));
+    for (const p of list) {
+      const wantOut = p.want || (tourLift.has(p.id) ? 1 : 0); p.out = clamp(p.out + sign(wantOut - p.out) * min(abs(wantOut - p.out), dt / (calm ? .01 : .95))); if (p.hopT > 0) p.hopT = max(0, p.hopT - dt / (calm ? .01 : 1.15));
+      const o = p.out, rise = ease(clamp(o / .4)), go = ease(clamp((o - .22) / .78)), hopK = p.hopT ? sin(PI * clamp(1 - p.hopT)) : 0, own = clamp(e * 1.25 - .25 * (1 - p.lift / 60)); anyOut = max(anyOut, p.want ? go : 0);
+      let x = 0, y = 0, z = p.lift * own + hopK * (14 + p.lift * .35) * (1 - o); if (p.side) x = p.side * e;
+      if (o > 0) { const s = p.want || p.slot != null ? slotOf(p) : [0, 0], c = p.cx ??= p.box.getCenter(new THREE.Vector3()); if (tourLift.has(p.id) && !p.want) { z += go * 0; x += go * (c.x >= 0 ? 70 : -70); z += rise * 12; } else { x = x * (1 - go) + (s[0] - c.x) * go; y = (s[1] - c.y) * go; z = z * (1 - go) + sin(PI * clamp(o)) * 16 + go * (2 - p.box.min.z); } }
+      else if (!p.want) p.slot = null;
+      p.group.position.set(x, y, z); p.group.visible = !(tourLift.has(p.id) && !p.want && o > .97);
+    }
+    outEase += (anyOut - outEase) * (1 - exp(-dt * 3));
+  }
+
+  // ---------- light
+  const day = { a: new THREE.Color('#d9a088'), b: new THREE.Color('#8f4a3c') }, dark = { a: new THREE.Color('#141c22'), b: new THREE.Color('#05070a') }, lumeL = new THREE.PointLight('#5affc4', 0, 60, 1.2); lumeL.position.set(0, 0, 11); v.scene.add(lumeL);
+  function light(dt) {
+    const was = night; night += (nightGoal - night) * (1 - exp(-dt * 3.2)); if (abs(night - was) < 1e-5 && was !== 0) return; const n = night, d = 1 - n;
+    v.scene.environment = n > .5 ? v.envNight : v.envDay; v.scene.environmentIntensity = n > .5 ? clamp((n - .5) * 2) * 1.0 : clamp(1 - n * 1.9, .03, 1);
+    v.key.intensity = 1.5 * d * d + .05 * n; v.back.material.uniforms.a.value.lerpColors(day.a, dark.a, n); v.back.material.uniforms.b.value.lerpColors(day.b, dark.b, n);
+    const g = ease(clamp(n * 1.4 - .4)); m.lume.emissiveIntensity = 1.5 * g; m.dial.emissiveIntensity = 1.15 * g; lumeL.intensity = 26 * g; v.bloom.strength = .07 + .22 * g; v.bloom.threshold = 2.4 - 1.9 * g;
+  }
+
+  // ---------- readouts
+  const tr = $('trace').getContext('2d');
+  function health() {
+    if ($('health').hidden) return; const run = mv.amp > 60 && !mv.gone.size && mv.turns > 0, r = Math.round(mv.rate);
+    $('hrate').textContent = !run ? 'Stopped' : r === 0 ? 'Spot on' : `${abs(r)} s a day ${r > 0 ? 'fast' : 'slow'}`; $('hamp').textContent = run ? Math.round(mv.amp) + '\u00b0' : '0\u00b0'; $('hpow').textContent = Math.floor(mv.reserve()) + ' hours';
+    const c = tr.canvas, L = mv.log; tr.clearRect(0, 0, c.width, c.height); tr.fillStyle = getComputedStyle(document.body).color; const z = L.length ? L[max(0, L.length - 140)] : 0;
+    for (let i = max(0, L.length - 140), k = 0; i < L.length; i++, k++) { let y = (L[i] - z) * 2200; y = ((y + 75) % 150 + 150) % 150; tr.fillRect(k * 4, y + (i % 2 ? 5 : -5), 3.4, 3.4); }
+  }
+
+  // ---------- input
+  const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(); ray.firstHitOnly = true;
+  function hit(x, y) { mouse.set(x / v.w * 2 - 1, 1 - y / v.h * 2); ray.setFromCamera(mouse, v.cam); const h = ray.intersectObjects(pick.filter(c => c.userData.part.group.visible), false)[0]; return h?.object.userData.part || null; }
+  const ptr = new Map(); let moved = 0, pinch = 0, onCrown = false, downPart = null, mx = -1, my = -1;
+  const wake = () => { idle = 0; snd.start(); };
+  canvas.addEventListener('pointerdown', e => { wake(); canvas.setPointerCapture(e.pointerId); ptr.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; downPart = hit(e.clientX, e.clientY); onCrown = downPart?.id === 'stem' && ptr.size === 1; canvas.classList.add('grab'); $('tip').hidden = true; if (ptr.size === 2) { const [a, b] = [...ptr.values()]; pinch = hypot(a[0] - b[0], a[1] - b[1]); } });
+  canvas.addEventListener('pointermove', e => {
+    mx = e.clientX; my = e.clientY; const o = ptr.get(e.pointerId); if (!o) return; idle = 0; const dx = e.clientX - o[0], dy = e.clientY - o[1]; ptr.set(e.pointerId, [e.clientX, e.clientY]); moved += abs(dx) + abs(dy);
+    if (ptr.size === 2) { const [a, b] = [...ptr.values()], d = hypot(a[0] - b[0], a[1] - b[1]); if (pinch) goal.d = clamp(goal.d * pinch / d, .1, 1.7); pinch = d; return; }
+    if (onCrown) { wind(max(0, -dy) * .006); return; }
+    goal.yaw -= dx * .0062; goal.pitch = clamp(goal.pitch + dy * .0062, -1.35, 1.35);
+  });
+  const up = e => { if (!ptr.has(e.pointerId)) return; ptr.delete(e.pointerId); pinch = 0; canvas.classList.remove('grab'); if (moved < 7 && e.type === 'pointerup' && tour < 0) { select(downPart === sel ? null : downPart); if (e.pointerType === 'touch') hoverSet(null); } else if (moved > 7 && !onCrown) hinted = true; onCrown = false; refresh(); };
+  canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up); canvas.addEventListener('pointerleave', () => { mx = -1; hoverSet(null); });
+  canvas.addEventListener('dblclick', e => { const p = hit(e.clientX, e.clientY); if (p) { select(p); closer(p); } });
+  canvas.addEventListener('wheel', e => { e.preventDefault(); idle = 0; const f = exp(clamp(e.deltaY, -120, 120) * .0016), old = goal.d; goal.d = clamp(goal.d * f, .1, 1.7);
+    // zoom towards the pointer
+    if (f < 1) { const h = base() * Math.tan(FOV / 2) * (old - goal.d), nx = (e.clientX / v.w * 2 - 1) * v.w / v.h, ny = 1 - e.clientY / v.h * 2; goal.x = clamp(goal.x + nx * h * cos(cam.yaw), -20, 20); goal.y = clamp(goal.y + ny * h * cos(cam.pitch), -20, 20); } else { const k = clamp((goal.d - old) / max(.02, 1 - old)); goal.x *= 1 - k; goal.y *= 1 - k; } refresh(); }, { passive: false });
+  function hoverSet(p, x, y) { const t = $('tip'); if (p !== hover) { if (hover && hover !== sel) lit(hover, false); hover = p; if (p && p !== sel) lit(p, true); canvas.classList.toggle('part', !!p); t.textContent = p?.name || ''; } t.hidden = !p || ptr.size > 0 || tour >= 0; if (p) t.style.transform = `translate(${min(x + 16, v.w - 170)}px,${max(8, y - 40)}px)`; }
+  addEventListener('keydown', e => { if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return; if (e.key === 'Escape') { if (tour >= 0) endTour(); else if (sel) select(null); else { putAll(); home(); refresh(); } } if (document.activeElement === canvas) { const s = { ArrowLeft: [-.15, 0], ArrowRight: [.15, 0], ArrowUp: [0, .15], ArrowDown: [0, -.15] }[e.key]; if (s) { goal.yaw += s[0]; goal.pitch = clamp(goal.pitch + s[1], -1.35, 1.35); idle = 0; } } });
+
+  let toothN = 0;
+  function wind(a) {
+    if (mv.gone.has('barrel') || mv.gone.has('click') || mv.gone.has('ratchet')) return note('It can\u2019t be wound with that part missing.'); const wasDead = mv.turns < .02, got = mv.wind(a); windRot += got * TAU;
+    const n = Math.floor(windRot / TAU * N.ratchet); if (n !== toothN) { toothN = n; snd.click(); } if (a > 0 && got === 0 && !fullSaid) { fullSaid = 1; note('Fully wound: 46 hours.'); setTimeout(() => fullSaid = 0, 5000); }
+    if (wasDead && mv.turns > .15 || (abs(mv.th) < .3 && mv.amp < 20 && mv.turns > .15 && !mv.gone.size && !kicked)) { kicked = 1; mv.th = 1.9; mv.om = 0; setTimeout(() => { kicked = 0; sync(); }, 1500); note('And it\u2019s alive again.'); }
+  }
+  let fullSaid = 0, kicked = 0;
+  const wb = $('wind'); wb.addEventListener('pointerdown', e => { wake(); winding = 1; wb.setPointerCapture(e.pointerId); if (mv.turns < FULL * .97) note('Hold to wind the mainspring.', 2500); }); for (const t of ['pointerup', 'pointercancel', 'blur']) wb.addEventListener(t, () => winding = 0); wb.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') { wake(); winding = 1; } }); wb.addEventListener('keyup', () => winding = 0);
+  function setSpeed(s) { const was = speed; speed = s; document.querySelectorAll('[data-s]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.s === s))); if (s === 1 && was !== 1 && !mv.gone.size) setTimeout(() => speed === 1 && sync(), 150); }
+  document.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { wake(); setSpeed(+b.dataset.s); });
+  $('apart').addEventListener('input', e => { wake(); const x = e.target.value / 1000; if (apartGoal < .02 && x >= .02) Object.assign(goal, { yaw: -.95, pitch: .34, x: 0, y: 0, d: 1, z: 1.5 }); if (x < .02 && apartGoal >= .02) Object.assign(goal, HOME); apartGoal = x; refresh(); });
+  $('night').onclick = e => { wake(); nightGoal = nightGoal ? 0 : 1; e.currentTarget.setAttribute('aria-pressed', String(!!nightGoal)); document.body.classList.toggle('dark', !!nightGoal); };
+  $('snd').onclick = e => { wake(); snd.set(!snd.on); e.currentTarget.setAttribute('aria-pressed', String(snd.on)); };
+  $('hbtn').onclick = e => { wake(); const h = $('health'); h.hidden = !h.hidden; e.currentTarget.setAttribute('aria-pressed', String(!h.hidden)); };
+  $('reg').oninput = e => { const x = +e.target.value; mv.trim = TRIM + x * 2 * 1.2 / 86400 * 2; $('regv').textContent = x === 0 ? 'centred' : x > 0 ? 'faster' : 'slower'; }; const TRIM = 7.2e-5; mv.trim = TRIM; $('regv').textContent = 'centred';
+  $('pull').onclick = () => sel && pull(sel); $('look').onclick = () => sel && closer(sel); $('home').onclick = () => { if (list.some(p => p.want)) putAll(); else home(); select(null); refresh(); };
+  $('engr').onclick = () => { wake(); $('eng').hidden = false; $('ename').value = who.name; $('ename').focus(); select(null); }; $('ecan').onclick = () => $('eng').hidden = true;
+  $('eng').onsubmit = e => { e.preventDefault(); who.name = $('ename').value.trim(); store.set('name', who.name); eng.redraw(); $('eng').hidden = true; home(); Object.assign(goal, { x: 5.8, y: -9.8, d: .2, yaw: -.12, pitch: .1 }); refresh(); };
+
+  // ---------- the tour
+  function step(i) {
+    if (i >= TOUR.length) return endTour(); if (i < 0) return; tour = i; const s = TOUR[i]; select(null); hoverSet(null); putAll(); apartGoal = 0; $('apart').value = 0; tourLift = new Set(s.away || []); setSpeed(s.speed || 1); Object.assign(goal, HOME, s.cam); if (!wide()) goal.d *= 1.25;
+    $('captext').textContent = s.text; $('cap').hidden = false; $('bar').hidden = true; $('tback').hidden = i === 0; $('tnext').textContent = i === TOUR.length - 1 ? 'Done' : 'Next'; tourLit.forEach(p => lit(p, false)); tourLit = (s.lit || []).map(k => parts[k]); tourLit.forEach(p => lit(p, true)); setTimeout(() => { tourLit.forEach(p => lit(p, false)); tourLit = []; }, 1800); refresh();
+  }
+  let tourLit = [];
+  function endTour() { tour = -1; tourLift = new Set(); $('cap').hidden = true; $('bar').hidden = false; setSpeed(1); home(); refresh(); }
+  $('tour').onclick = () => { wake(); $('health').hidden = true; $('hbtn').setAttribute('aria-pressed', 'false'); step(0); }; $('tnext').onclick = () => step(tour + 1); $('tback').onclick = () => step(tour - 1); $('tend').onclick = endTour;
+
+  // ---------- run
+  const size = () => { v.resize(); document.documentElement.style.setProperty('--bar', $('bar').offsetHeight + 'px'); }; addEventListener('resize', size); size();
+  let hinted = false, prev = performance.now(), frames = 0, slowT = 0, evAt = 0, soundT = 0, level = 0;
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) prev = performance.now() - hiddenGap(); else hid = performance.now(); }); let hid = 0; const hiddenGap = () => hid ? performance.now() - hid : 0;
+  function frame() {
+    const t = performance.now(); let dt = (t - prev) / 1000; prev = t; if (Q.has('dt')) dt = +Q.get('dt');
+    if (dt > .4) { mv.skip(dt * speed); if (speed === 1 && !mv.gone.size) sync(true); dt = .016; }
+    if (winding) wind(dt * 1.1);
+    const e0 = mv.events.length ? mv.events[mv.events.length - 1].t : 0, mt = mv.t, a0 = mv.al; mv.advance(dt * speed);
+    for (const e of mv.events) if (e.t > e0 && e.t >= mt - 1e-9) snd.tick(e, (e.t - mt) / speed, speed);
+    snd.whirr(mv.missing() ? (mv.vfree * PER.barrel * .12) : 0);
+    if (mx >= 0 && !ptr.size && frames % 3 === 0 && tour < 0) hoverSet(hit(mx, my), mx, my);
+    pose(dt); light(dt); place(dt); v.render(); if (frames % 6 === 0) health();
+    const dead = mv.turns <= 0 && !mv.gone.size; if (dead && !winding && frames % 400 === 60) note('Out of power. Hold Wind to bring it back.', 6000);
+    // step quality down on slow machines
+    if (frames > 40 && !document.hidden && !Q.has('dt')) { slowT += ((dt > .030) - slowT) * .03; if (slowT > .75 && level < 3) { level++; slowT = 0; v.scale = [1, .8, .62, .5][level]; v.key.shadow.mapSize.setScalar(level > 1 ? 1024 : 2048); v.key.shadow.map?.dispose(); v.key.shadow.map = null; if (level > 1) v.ao.configuration.aoSamples = 8; v.resize(); } }
+    if (++frames === 3) { $('load').classList.add('off'); window.ready = 1; if (!Q.has('t')) setTimeout(() => { if (!hinted && !sel && mv.turns > 0) note('Drag to look around. Click any part.', 6000); }, 1200); }
+    requestAnimationFrame(frame);
+  }
+  window.watch = { mv, parts, goal, cam, pull, select, closer, home, setSpeed, step, endTour, sync, v, m, get speed() { return speed; }, set apart(x) { apartGoal = apart = x; }, set night(x) { if (!!x !== !!nightGoal) $('night').click(); night = x ? .999 : .001; }, get level() { return level; }, hand: () => [wrap(parts.hourHand.spin.rotation.z), wrap(parts.minuteHand.spin.rotation.z), wrap(parts.secondsHand.spin.rotation.z)], putAll, get frames() { return frames; }, jump() { Object.assign(cam, goal); } };
+  frame();
+};
+setTimeout(start, 30);
