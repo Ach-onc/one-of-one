@@ -40,6 +40,6 @@ wheel tells the fork when.
 ## Tests (need `pip install playwright` and Chrome)
 - `python tools/js.py tools/check_layout.js`: no two parts overlap, and the gear ratios are exact
 - `python tools/js.py tools/check_physics.js`: beats, swing and accuracy
-- `python tools/js.py tools/check_random.js`: 1,500 random repairs, and it must restart every time
+- `python tools/js.py tools/check_random.js`: over a thousand random repairs, and it must restart every time
 - `python tools/test_app.py`: uses the page like a person
 - `python tools/film.py ...`: renders `one-of-one-film.mp4`
