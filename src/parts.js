@@ -100,7 +100,7 @@ export function buildParts(m, dialTex, sign, backTex) {
   p = part('escape', { name: 'Escape wheel', text: 'Fifteen hooked teeth, let go one at a time, six ticks a second. This is where the ticking comes from.', at: P.escape, lift: 7, wheel: 'escape' });
   { const o = []; for (let i = 0; i < 15; i++) { const a = i * STEP, q = [...toothOutline].reverse(); o.push(...xf([...q, toothFront], a)); }
     p.escOff = atan2(P.balance[1] - P.escape[1], P.balance[0] - P.escape[0]) - PI / 2;
-    p.add(ST, extrude([o, ...spokes(4, .5, ESC.R - 1.12, .36, .3, .16, .2), circle(0, 0, .14, 20)], ...Z.escape, { bevel: .022, crease: .4 })); pinion(p, 'escapeP'); p.add(m.steel, cyl(.17, 0, 3.0)); pivot(p, -.3, 3.6); } p.done();
+    p.add([m.snail(2.9), m.steel, m.steelSide, m.steelSide], extrude([o, ...spokes(4, .5, ESC.R - 1.12, .36, .3, .16, .2), circle(0, 0, .14, 20)], ...Z.escape, { bevel: .022, crease: .4 })); pinion(p, 'escapeP'); p.add(m.steel, cyl(.17, 0, 3.0)); pivot(p, -.3, 3.6); } p.done();
 
   const ang = p.escOff;
   p = part('pallet', { name: 'Pallet fork', text: 'The gatekeeper. Two rubies take turns catching the wheel. Pull it out and the whole watch unwinds in a blur.', at: P.pallet, lift: 11 });

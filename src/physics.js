@@ -130,8 +130,9 @@ export class Movement {
     const pairs = Math.floor(s * 3); this.al += pairs * STEP; this.k += pairs; this.beats += pairs * 2;
     this.turns = Math.max(0, this.turns - pairs * STEP / TAU / PER.barrel); this.t += pairs / 3; this.cross = [];
   }
-  relock() {                                                       // after the lever goes back in
-    this.k = Math.ceil((this.al - limit(this.stone, this.phi)) / STEP - 1e-6); if (this.lim() === Infinity) this.drop(); this.va = 0; this.fell = true;
+  relock() {                                                       // the lever and wheel meet again: find which stone catches, and which tooth
+    if (limit(this.stone, this.phi) === Infinity) this.stone = this.stone === 'entry' ? 'exit' : 'entry';
+    this.k = Math.ceil((this.al - limit(this.stone, this.phi)) / STEP - 1e-6); this.va = 0; this.fell = true; this.imp = false;
   }
   angle(w) {                                                       // wheel angle, anticlockwise positive
     const a = (this.al + this.driven[w]) / (w === 'escape' ? 1 : PER[w]);

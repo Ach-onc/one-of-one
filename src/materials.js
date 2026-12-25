@@ -7,7 +7,7 @@ function tex(size, fn, { srgb = false, wrap = true } = {}) {       // fn(x,y in 
   const d = new Uint8Array(size * size * 4);
   for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) { const c = fn(i / size, j / size, i, j), o = (j * size + i) * 4; d[o] = c[0] * 255; d[o + 1] = c[1] * 255; d[o + 2] = c[2] * 255; d[o + 3] = 255; }
   const t = new THREE.DataTexture(d, size, size); t.wrapS = t.wrapT = wrap ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
-  t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 16; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t;
+  t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t;
 }
 const nrm = (x, y) => { const z = Math.sqrt(Math.max(.01, 1 - x * x - y * y)); return [x * .5 + .5, y * .5 + .5, z * .5 + .5]; };
 const scale = (t, mm, rot = 0, off = [0, 0]) => { t.repeat.set(1 / mm, 1 / mm); t.rotation = rot; t.offset.set(...off); return t; };
@@ -22,7 +22,7 @@ function stripes() {
     return nrm(t * .17 + edge, n);
   });
 }
-const stripeShade = () => tex(512, x => { const f = x * 4 % 1, k = .70 + .30 * f * f * (3 - 2 * f) - (f < .03 ? .12 * (1 - f / .03) : 0); return [k, k, k]; }, { srgb: true });
+const stripeShade = () => tex(512, x => { const f = x * 4 % 1, k = .78 + .22 * f * f * (3 - 2 * f) - (f < .03 ? .12 * (1 - f / .03) : 0); return [k, k, k]; }, { srgb: true });
 // Perlage: overlapping rubbed circles. Returns brushing direction and grooves.
 function perlage() {
   const K = 4, S = [], r = .185, line = Array.from({ length: 256 }, () => rnd() - .5);
@@ -45,7 +45,7 @@ export function makeMaterials() {
   const P = (o) => new THREE.MeshPhysicalMaterial(o), m = {};
   const st = scale(stripes(), 4.8, .62), sh = scale(stripeShade(), 4.8, .62), pl = perlage(), rg = rings(), circ = swirl(0), snail = swirl(2.6);
   const metal = (color, roughness, o = {}) => P({ color, metalness: 1, roughness, ...o });
-  m.silver = metal('#e2d7c4', .24, { map: sh, normalMap: st, anisotropy: .35, anisotropyRotation: PI / 2 });
+  m.silver = metal('#ebe3d6', .24, { map: sh, normalMap: st, anisotropy: .35, anisotropyRotation: PI / 2 });
   m.silverEdge = metal('#fff6e6', .07); m.silverSide = metal('#b9b0a2', .34);
   m.plate = metal('#777372', .3, { normalMap: scale(pl.nor, 3.3), anisotropy: .85, anisotropyMap: scale(pl.dir, 3.3) });
   m.plateSide = metal('#9a9794', .3); m.plateEdge = metal('#dcd8d2', .1);
@@ -55,13 +55,13 @@ export function makeMaterials() {
   m.gold = metal('#f0c274', .12);
   m.steel = metal('#d4d6da', .09); m.steelSide = metal('#b4b7bc', .25);
   m.snail = R => metal('#cfd1d5', .22, { anisotropy: .9, anisotropyMap: centred(snail, R), normalMap: centred(rg, R), normalScale: new THREE.Vector2(.5, .5) });
-  m.blue = metal('#2145c0', .15); m.blueEdge = metal('#4f76ee', .1);
+  m.blue = metal('#1a38a6', .16); m.blueEdge = metal('#4f76ee', .1);
   m.ruby = P({ color: '#c4083a', metalness: 0, roughness: .04, clearcoat: 1, clearcoatRoughness: .02, ior: 1.77, emissive: '#5a0016', emissiveIntensity: .55 });
   m.dark = metal('#3a3a3d', .4);
   m.hair = metal('#3a62d8', .2);
   m.mainspring = metal('#8fa0b8', .22);
   m.case = metal('#cfcfd0', .06); m.caseBrush = metal('#b9b9bb', .26);
-  m.enamel = P({ color: '#f4efe4', metalness: 0, roughness: .4, clearcoat: .55, clearcoatRoughness: .04 });
+  m.enamel = P({ color: '#f4efe4', metalness: 0, roughness: .5, specularIntensity: .55, clearcoat: .22, clearcoatRoughness: .05 });
   m.lume = P({ color: '#e9efd9', metalness: 0, roughness: .6, emissive: '#59ffc0', emissiveIntensity: 0 });
   m.leather = P({ side: THREE.DoubleSide, color: '#43191a', metalness: 0, roughness: .62, normalMap: scale(grain(1.1), 9), sheen: .3, sheenRoughness: .5, sheenColor: new THREE.Color('#a86a5e') });
   m.leatherEdge = P({ color: '#2a0f10', metalness: 0, roughness: .45 });

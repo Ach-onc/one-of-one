@@ -34,7 +34,7 @@ const start = async () => {
   parts.stem.box.min.x = 11;
   const over = (a, b) => a.max.x > b.min.x && a.min.x < b.max.x && a.max.y > b.min.y && a.min.y < b.max.y;
   for (const p of list) p.above = list.filter(q => q !== p && !q.keep && q.lift > p.lift && over(p.box, q.box));
-  const slots = []; for (let c = 0; c < 3; c++) for (let r = 0; r < 4; r++) for (const s of [1, -1]) slots.push([s * (34 + c * 13), 17 - r * 11.5]);
+  const slots = []; for (let c = 0; c < 3; c++) for (let r = 0; r < 4; r++) for (const s of [-1, 1]) slots.push([s * (29 + c * 12.5), 16 - r * 11]);
   const wide = () => v.w / v.h > 1;
   const slotOf = p => { if (p.slot == null) { const big = ['bezel', 'dial', 'trainBridge', 'barrelBridge'].includes(p.id); let i = slots.findIndex((s, i) => !list.some(q => q.slot === i)); if (i < 0) i = 0; p.slot = i; } const s = slots[p.slot]; return wide() ? s : [s[1] * 1.15, s[0] * 1.05]; };
 
@@ -42,6 +42,7 @@ const start = async () => {
   const cam = { yaw: -.34, pitch: .16, d: 1, x: 0, y: 0, z: 1.5 }, goal = { ...cam }, HOME = { yaw: 0, pitch: 0, d: 1, x: 0, y: 0, z: 1.5 };
   Object.assign(goal, HOME, { yaw: -.16, pitch: .10 });
   let speed = 1, apart = 0, apartGoal = 0, sel = null, hover = null, night = 0, nightGoal = 0, tour = -1, tourLift = new Set(), winding = 0, windRot = 0, idle = 0, lastSpring = -9, shown = 0;
+  let level = Q.has('q') ? +Q.get('q') : /NVIDIA|RTX|GTX|Radeon (RX|Pro)|Apple M|Apple GPU/i.test(v.gpu) && min(innerWidth, innerHeight) > 600 ? 0 : 3; const setLevel = n => { level = n; v.quality(n); }; setLevel(level);
   let hand = 0, handGoal = null, sec = 0, secGoal = null, wasRun = false;
   const now = () => { const d = new Date(); return (d.getHours() % 12) * 3600 + d.getMinutes() * 60 + d.getSeconds() + d.getMilliseconds() / 1000; };
   const fixed = Q.has('t') ? +Q.get('t') : null, clock = () => fixed ?? now();
@@ -53,7 +54,7 @@ const start = async () => {
   const last = store.get('last', null); mv.turns = FULL * .92;
   if (last && fixed == null) { const h = (Date.now() - last.t) / 3.6e6; mv.turns = max(0, last.turns - h * 3600 * 6 / 30 / PER.barrel); if (mv.turns < .02) { mv.turns = 0; mv.th = mv.om = 0; mv.amp = 0; } }
   setInterval(() => { if (!mv.gone.size) store.set('last', { t: Date.now(), turns: mv.turns }); }, 5000);
-  if (mv.turns > 0) mv.advance(.4); sync(true);
+  if (mv.turns > 0) mv.advance(14); sync(true);
 
   let noteT; const note = (s, ms = 4200) => { const n = $('note'); n.textContent = s; n.classList.add('show'); clearTimeout(noteT); noteT = setTimeout(() => n.classList.remove('show'), ms); };
 
@@ -101,16 +102,21 @@ const start = async () => {
   function place(dt) {
     const k = calm ? 1 : 1 - exp(-dt * 5.5); for (const i in cam) cam[i] += (goal[i] - cam[i]) * k;
     apart += (apartGoal - apart) * (calm ? 1 : 1 - exp(-dt * 7));
-    idle += dt; const sw = calm || Q.has('still') ? 0 : clamp((idle - 1) / 4), t = performance.now() / 1000, any = outEase * (wide() ? .42 : .75), e = ease(clamp(apart));
+    idle += dt; const sw = calm || Q.has('still') ? 0 : clamp((idle - 1) / 4), t = performance.now() / 1000, any = outEase * (wide() ? .24 : .6), e = ease(clamp(apart));
     const y = cam.yaw + sw * .07 * sin(t * .31), p = cam.pitch + sw * .045 * sin(t * .23 + 1), d = base() * cam.d * (1 + any * (1 - min(1, abs(1 - cam.d))) + e * .55), z = cam.z + e * 24;
-    const up = v.w < 1080 && tour < 0 ? -.10 * d * Math.tan(FOV / 2) * (v.h > v.w ? 1.25 : .9) : tour >= 0 ? -.16 * d * Math.tan(FOV / 2) : -.055 * d * Math.tan(FOV / 2);
+    // keep the watch centred in whatever space the panels leave free
+    const low = tour >= 0 ? $('cap').offsetHeight + 30 : photo ? 0 : $('bar').offsetHeight + 30 + (v.w <= 1180 && !$('card').hidden ? $('card').offsetHeight + 10 : 0); lowS += (low - lowS) * k; const up = -lowS / v.h * d * Math.tan(FOV / 2) * (v.w > 1180 && tour < 0 ? .75 : 1);
     v.cam.position.set(cam.x + d * sin(y) * cos(p), cam.y + d * sin(p), z + d * cos(y) * cos(p)); v.cam.lookAt(cam.x, cam.y, z);
     v.cam.translateY(up);
     const s = v.key.shadow.camera, R = 26 + 26 * e + 20 * outEase; if (abs(s.right - R) > .5) { s.left = -R; s.right = R; s.top = R; s.bottom = -R; s.updateProjectionMatrix(); } v.key.target.position.set(0, 0, e * 20); v.key.position.set(-48, 62, 72 + e * 20);
   }
-  let outEase = 0;
+  let outEase = 0, lowS = 80, photo = null;
+  // autofocus on whatever is in the middle
+  const mid = new THREE.Vector2(), fr = new THREE.Raycaster(); fr.firstHitOnly = true;
+  function autofocus(dt) { if (frames % 5 === 0 || dt > .5) { mid.set(0, lowS / v.h * .8); fr.setFromCamera(mid, v.cam); const h = fr.intersectObjects(pick.filter(c => c.userData.part.group.visible), false)[0], far = v.cam.position.distanceTo(new THREE.Vector3(cam.x, cam.y, cam.z)); want = h && apart < .1 ? h.distance * Math.abs(fr.ray.direction.dot(v.cam.getWorldDirection(new THREE.Vector3()))) : far; } v.focus += (want - v.focus) * (1 - exp(-dt * 6)); }
+  let want = 100;
   const home = () => { Object.assign(goal, HOME); apartGoal = 0; $('apart').value = 0; };
-  function closer(p) { const b = p.box, c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3()); if (p.want) { const q = slotOf(p); c.x = q[0]; c.y = q[1]; } if (p.id === 'stem') c.x = 20; const r = max(s.x, s.y) / 2; goal.x = c.x; goal.y = c.y; goal.d = clamp((r * 1.9 + 1.5) / 28.5, .1, 1); goal.yaw = .28; goal.pitch = -.32; idle = 0; refresh(); }
+  function closer(p) { const b = p.box, c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3()); if (p.want) { const q = slotOf(p); c.x = q[0]; c.y = q[1]; } if (p.id === 'stem') c.x = 20; const r = max(s.x, s.y) / 2; goal.x = c.x; goal.y = c.y; goal.d = clamp((r * 1.5 + 1.2) / 28.5, .1, 1); goal.yaw = .28; goal.pitch = -.32; idle = 0; refresh(); }
 
   // ---------- moving everything
   const hs = parts.spring.hair, ms = parts.barrel.mainspring, SP = 13 * TAU, S0 = 62 * PI / 180;
@@ -143,12 +149,12 @@ const start = async () => {
   }
 
   // ---------- light
-  const day = { a: new THREE.Color('#d9a088'), b: new THREE.Color('#8f4a3c') }, dark = { a: new THREE.Color('#141c22'), b: new THREE.Color('#05070a') }, lumeL = new THREE.PointLight('#5affc4', 0, 60, 1.2); lumeL.position.set(0, 0, 11); v.scene.add(lumeL);
+  const day = { a: new THREE.Color('#d9a088'), b: new THREE.Color('#8f4a3c') }, dark = { a: new THREE.Color('#141c22'), b: new THREE.Color('#05070a') }, lumeL = new THREE.PointLight('#5affc4', 0, 60, 1.2); lumeL.position.set(-3, 5, 26); v.scene.add(lumeL);
   function light(dt) {
     const was = night; night += (nightGoal - night) * (1 - exp(-dt * 3.2)); if (abs(night - was) < 1e-5 && was !== 0) return; const n = night, d = 1 - n;
     v.scene.environment = n > .5 ? v.envNight : v.envDay; v.scene.environmentIntensity = n > .5 ? clamp((n - .5) * 2) * 1.0 : clamp(1 - n * 1.9, .03, 1);
     v.key.intensity = 1.5 * d * d + .05 * n; v.back.material.uniforms.a.value.lerpColors(day.a, dark.a, n); v.back.material.uniforms.b.value.lerpColors(day.b, dark.b, n);
-    const g = ease(clamp(n * 1.4 - .4)); m.lume.emissiveIntensity = 1.5 * g; m.dial.emissiveIntensity = 1.15 * g; lumeL.intensity = 26 * g; v.bloom.strength = .07 + .22 * g; v.bloom.threshold = 2.4 - 1.9 * g;
+    const g = ease(clamp(n * 1.4 - .4)); m.lume.emissiveIntensity = 1.5 * g; m.dial.emissiveIntensity = 1.15 * g; lumeL.intensity = 40 * g; v.bloom.strength = .07 + .22 * g; v.bloom.threshold = 2.4 - 1.9 * g;
   }
 
   // ---------- readouts
@@ -165,7 +171,7 @@ const start = async () => {
   function hit(x, y) { mouse.set(x / v.w * 2 - 1, 1 - y / v.h * 2); ray.setFromCamera(mouse, v.cam); const h = ray.intersectObjects(pick.filter(c => c.userData.part.group.visible), false)[0]; return h?.object.userData.part || null; }
   const ptr = new Map(); let moved = 0, pinch = 0, onCrown = false, downPart = null, mx = -1, my = -1;
   const wake = () => { idle = 0; snd.start(); };
-  canvas.addEventListener('pointerdown', e => { wake(); canvas.setPointerCapture(e.pointerId); ptr.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; downPart = hit(e.clientX, e.clientY); onCrown = downPart?.id === 'stem' && ptr.size === 1; canvas.classList.add('grab'); $('tip').hidden = true; if (ptr.size === 2) { const [a, b] = [...ptr.values()]; pinch = hypot(a[0] - b[0], a[1] - b[1]); } });
+  canvas.addEventListener('pointerdown', e => { if (photo) return; wake(); canvas.setPointerCapture(e.pointerId); ptr.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; downPart = hit(e.clientX, e.clientY); onCrown = downPart?.id === 'stem' && ptr.size === 1; canvas.classList.add('grab'); $('tip').hidden = true; if (ptr.size === 2) { const [a, b] = [...ptr.values()]; pinch = hypot(a[0] - b[0], a[1] - b[1]); } });
   canvas.addEventListener('pointermove', e => {
     mx = e.clientX; my = e.clientY; const o = ptr.get(e.pointerId); if (!o) return; idle = 0; const dx = e.clientX - o[0], dy = e.clientY - o[1]; ptr.set(e.pointerId, [e.clientX, e.clientY]); moved += abs(dx) + abs(dy);
     if (ptr.size === 2) { const [a, b] = [...ptr.values()], d = hypot(a[0] - b[0], a[1] - b[1]); if (pinch) goal.d = clamp(goal.d * pinch / d, .1, 1.7); pinch = d; return; }
@@ -174,12 +180,12 @@ const start = async () => {
   });
   const up = e => { if (!ptr.has(e.pointerId)) return; ptr.delete(e.pointerId); pinch = 0; canvas.classList.remove('grab'); if (moved < 7 && e.type === 'pointerup' && tour < 0) { select(downPart === sel ? null : downPart); if (e.pointerType === 'touch') hoverSet(null); } else if (moved > 7 && !onCrown) hinted = true; onCrown = false; refresh(); };
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up); canvas.addEventListener('pointerleave', () => { mx = -1; hoverSet(null); });
-  canvas.addEventListener('dblclick', e => { const p = hit(e.clientX, e.clientY); if (p) { select(p); closer(p); } });
+  canvas.addEventListener('dblclick', e => { if (photo) return; const p = hit(e.clientX, e.clientY); if (p) { select(p); closer(p); } });
   canvas.addEventListener('wheel', e => { e.preventDefault(); idle = 0; const f = exp(clamp(e.deltaY, -120, 120) * .0016), old = goal.d; goal.d = clamp(goal.d * f, .1, 1.7);
     // zoom towards the pointer
     if (f < 1) { const h = base() * Math.tan(FOV / 2) * (old - goal.d), nx = (e.clientX / v.w * 2 - 1) * v.w / v.h, ny = 1 - e.clientY / v.h * 2; goal.x = clamp(goal.x + nx * h * cos(cam.yaw), -20, 20); goal.y = clamp(goal.y + ny * h * cos(cam.pitch), -20, 20); } else { const k = clamp((goal.d - old) / max(.02, 1 - old)); goal.x *= 1 - k; goal.y *= 1 - k; } refresh(); }, { passive: false });
   function hoverSet(p, x, y) { const t = $('tip'); if (p !== hover) { if (hover && hover !== sel) lit(hover, false); hover = p; if (p && p !== sel) lit(p, true); canvas.classList.toggle('part', !!p); t.textContent = p?.name || ''; } t.hidden = !p || ptr.size > 0 || tour >= 0; if (p) t.style.transform = `translate(${min(x + 16, v.w - 170)}px,${max(8, y - 40)}px)`; }
-  addEventListener('keydown', e => { if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return; if (e.key === 'Escape') { if (tour >= 0) endTour(); else if (sel) select(null); else { putAll(); home(); refresh(); } } if (document.activeElement === canvas) { const s = { ArrowLeft: [-.15, 0], ArrowRight: [.15, 0], ArrowUp: [0, .15], ArrowDown: [0, -.15] }[e.key]; if (s) { goal.yaw += s[0]; goal.pitch = clamp(goal.pitch + s[1], -1.35, 1.35); idle = 0; } } });
+  addEventListener('keydown', e => { if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return; if (e.key === 'Escape') { if (photo) $('resume').click(); else if (tour >= 0) endTour(); else if (sel) select(null); else { putAll(); home(); refresh(); } } if (document.activeElement === canvas) { const s = { ArrowLeft: [-.15, 0], ArrowRight: [.15, 0], ArrowUp: [0, .15], ArrowDown: [0, -.15] }[e.key]; if (s) { goal.yaw += s[0]; goal.pitch = clamp(goal.pitch + s[1], -1.35, 1.35); idle = 0; } } });
 
   let toothN = 0;
   function wind(a) {
@@ -195,7 +201,7 @@ const start = async () => {
   $('night').onclick = e => { wake(); nightGoal = nightGoal ? 0 : 1; e.currentTarget.setAttribute('aria-pressed', String(!!nightGoal)); document.body.classList.toggle('dark', !!nightGoal); };
   $('snd').onclick = e => { wake(); snd.set(!snd.on); e.currentTarget.setAttribute('aria-pressed', String(snd.on)); };
   $('hbtn').onclick = e => { wake(); const h = $('health'); h.hidden = !h.hidden; e.currentTarget.setAttribute('aria-pressed', String(!h.hidden)); };
-  $('reg').oninput = e => { const x = +e.target.value; mv.trim = TRIM + x * 2 * 1.2 / 86400 * 2; $('regv').textContent = x === 0 ? 'centred' : x > 0 ? 'faster' : 'slower'; }; const TRIM = 7.2e-5; mv.trim = TRIM; $('regv').textContent = 'centred';
+  $('reg').oninput = e => { const x = +e.target.value; mv.trim = TRIM + x * 2 * 1.2 / 86400 * 2; $('regv').textContent = x === 0 ? 'centred' : x > 0 ? 'faster' : 'slower'; }; const TRIM = 8.6e-5; mv.trim = TRIM; $('regv').textContent = 'centred';
   $('pull').onclick = () => sel && pull(sel); $('look').onclick = () => sel && closer(sel); $('home').onclick = () => { if (list.some(p => p.want)) putAll(); else home(); select(null); refresh(); };
   $('engr').onclick = () => { wake(); $('eng').hidden = false; $('ename').value = who.name; $('ename').focus(); select(null); }; $('ecan').onclick = () => $('eng').hidden = true;
   $('eng').onsubmit = e => { e.preventDefault(); who.name = $('ename').value.trim(); store.set('name', who.name); eng.redraw(); $('eng').hidden = true; home(); Object.assign(goal, { x: 5.8, y: -9.8, d: .2, yaw: -.12, pitch: .1 }); refresh(); };
@@ -210,10 +216,22 @@ const start = async () => {
   $('tour').onclick = () => { wake(); $('health').hidden = true; $('hbtn').setAttribute('aria-pressed', 'false'); step(0); }; $('tnext').onclick = () => step(tour + 1); $('tback').onclick = () => step(tour - 1); $('tend').onclick = endTour;
 
   // ---------- run
-  const size = () => { v.resize(); document.documentElement.style.setProperty('--bar', $('bar').offsetHeight + 'px'); }; addEventListener('resize', size); size();
-  let hinted = false, prev = performance.now(), frames = 0, slowT = 0, evAt = 0, soundT = 0, level = 0;
+  const size = () => { if (photo) return; v.resize(); document.documentElement.style.setProperty('--bar', $('bar').offsetHeight + 'px'); }; addEventListener('resize', size); size();
+  let hinted = false, prev = performance.now(), frames = 0, acc = 0, cnt = 0, judge = 0, ceil = 0;
   document.addEventListener('visibilitychange', () => { if (!document.hidden) prev = performance.now() - hiddenGap(); else hid = performance.now(); }); let hid = 0; const hiddenGap = () => hid ? performance.now() - hid : 0;
+  // ---------- photo
+  async function shoot() {
+    wake(); select(null); hoverSet(null); $('health').hidden = true; $('hbtn').setAttribute('aria-pressed', 'false'); $('note').classList.remove('show'); $('bar').hidden = true; $('home').hidden = true; $('dev').hidden = false; $('save').hidden = true; $('devt').textContent = 'Developing';
+    const k = min(level > 1 ? 1.25 : 2, 3840 / max(v.w, v.h)), w = Math.round(v.w * k), h = Math.round(v.h * k), n = level > 1 ? 96 : 256; photo = v.exposure(w, h); let i = 0; const run = photo;
+    snd.whirr(0); snd.click(1.4);
+    while (i < n && photo === run) { const t = performance.now(); do { photo.add(); i++; v.r.getContext().flush(); } while (i < n && performance.now() - t < 24 && i % 4); photo.develop(); $('devt').textContent = `Developing ${Math.round(i / n * 100)}%`; await new Promise(requestAnimationFrame); }
+    if (photo !== run) return; photo.develop(); $('devt').textContent = `${w} \u00d7 ${h}`; $('save').hidden = false; window.developed = 1;
+  }
+  $('photo').onclick = shoot;
+  $('resume').onclick = () => { if (!photo) return; photo.done(); photo = null; $('dev').hidden = true; $('bar').hidden = false; prev = performance.now(); refresh(); if (speed === 1 && !mv.gone.size) sync(); frame(); };
+  $('save').onclick = () => { photo.develop(); canvas.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'one-of-one.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }); };
   function frame() {
+    if (photo || window.film) return;
     const t = performance.now(); let dt = (t - prev) / 1000; prev = t; if (Q.has('dt')) dt = +Q.get('dt');
     if (dt > .4) { mv.skip(dt * speed); if (speed === 1 && !mv.gone.size) sync(true); dt = .016; }
     if (winding) wind(dt * 1.1);
@@ -221,14 +239,16 @@ const start = async () => {
     for (const e of mv.events) if (e.t > e0 && e.t >= mt - 1e-9) snd.tick(e, (e.t - mt) / speed, speed);
     snd.whirr(mv.missing() ? (mv.vfree * PER.barrel * .12) : 0);
     if (mx >= 0 && !ptr.size && frames % 3 === 0 && tour < 0) hoverSet(hit(mx, my), mx, my);
-    pose(dt); light(dt); place(dt); v.render(); if (frames % 6 === 0) health();
+    pose(dt); light(dt); place(dt); autofocus(dt); v.render(); if (frames % 6 === 0) health();
     const dead = mv.turns <= 0 && !mv.gone.size; if (dead && !winding && frames % 400 === 60) note('Out of power. Hold Wind to bring it back.', 6000);
-    // step quality down on slow machines
-    if (frames > 40 && !document.hidden && !Q.has('dt')) { slowT += ((dt > .030) - slowT) * .03; if (slowT > .75 && level < 3) { level++; slowT = 0; v.scale = [1, .8, .62, .5][level]; v.key.shadow.mapSize.setScalar(level > 1 ? 1024 : 2048); v.key.shadow.map?.dispose(); v.key.shadow.map = null; if (level > 1) v.ao.configuration.aoSamples = 8; v.resize(); } }
+    // settle on the best quality this machine can hold
+    if (frames > 30 && !document.hidden && !Q.has('dt') && !Q.has('q') && t > judge) {
+      acc += dt; cnt++; if (acc > 1.6) { const ms = acc / cnt * 1000; acc = cnt = 0; if (ms > 27 && level < 4) { ceil = level + 1; setLevel(level + 1); judge = t + 700; } else if (ms < 15 && level > ceil) { setLevel(level - 1); judge = t + 700; } }
+    }
     if (++frames === 3) { $('load').classList.add('off'); window.ready = 1; if (!Q.has('t')) setTimeout(() => { if (!hinted && !sel && mv.turns > 0) note('Drag to look around. Click any part.', 6000); }, 1200); }
     requestAnimationFrame(frame);
   }
-  window.watch = { mv, parts, goal, cam, pull, select, closer, home, setSpeed, step, endTour, sync, v, m, get speed() { return speed; }, set apart(x) { apartGoal = apart = x; }, set night(x) { if (!!x !== !!nightGoal) $('night').click(); night = x ? .999 : .001; }, get level() { return level; }, hand: () => [wrap(parts.hourHand.spin.rotation.z), wrap(parts.minuteHand.spin.rotation.z), wrap(parts.secondsHand.spin.rotation.z)], putAll, get frames() { return frames; }, jump() { Object.assign(cam, goal); } };
+  window.watch = { mv, parts, goal, cam, pull, select, closer, home, setSpeed, step, endTour, sync, v, m, get speed() { return speed; }, set apart(x) { apartGoal = apart = x; }, set night(x) { if (!!x !== !!nightGoal) $('night').click(); night = x ? .999 : .001; }, get level() { return level; }, hand: () => [wrap(parts.hourHand.spin.rotation.z), wrap(parts.minuteHand.spin.rotation.z), wrap(parts.secondsHand.spin.rotation.z)], putAll, get frames() { return frames; }, jump() { Object.assign(cam, goal); }, shoot, frame, film: { pose, light, place, autofocus, wind, set tourLift(x) { tourLift = new Set(x); }, set idle(x) { idle = x; }, snd } };
   frame();
 };
 setTimeout(start, 30);

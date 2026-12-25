@@ -18,8 +18,9 @@
 <nav id="bar">
   <label class="slide" for="apart"><span>Take apart</span><input id="apart" type="range" min="0" max="1000" value="0"></label>
   <div class="seg" role="group" aria-label="Speed of time"><button data-s="1" aria-pressed="true">Real time</button><button data-s="0.125" aria-pressed="false">Slow</button><button data-s="0.0166667" aria-pressed="false">Very slow</button></div>
-  <button id="wind">Wind</button><button id="night" aria-pressed="false">Lights off</button><button id="hbtn" aria-pressed="false">Health</button><button id="snd" aria-pressed="true">Sound</button><button id="engr">Engrave</button><button id="tour">How it works</button>
+  <button id="wind">Wind</button><button id="night" aria-pressed="false">Lights off</button><button id="hbtn" aria-pressed="false">Health</button><button id="snd" aria-pressed="true">Sound</button><button id="engr">Engrave</button><button id="photo">Photo</button><button id="tour">How it works</button>
 </nav>
+<div id="dev" hidden><p id="devt" role="status"></p><div class="row"><button id="save">Save picture</button><button id="resume">Back</button></div></div>
 <form id="eng" hidden><label for="ename">Name on the watch</label><input id="ename" maxlength="18" autocomplete="off" spellcheck="false"><div class="row"><button>Engrave</button><button type="button" id="ecan">Cancel</button></div></form>
 <script>window.OWNER="/*OWNER*/";/*JS*/</script>
 </body></html>
