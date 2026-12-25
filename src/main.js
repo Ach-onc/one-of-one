@@ -187,7 +187,7 @@ const start = async () => {
 
   // ---------- input
   const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(); ray.firstHitOnly = true;
-  let hovered = null, hovAt = [0, 0];   // clicking takes the part the label is showing, even if it swung away meanwhile
+  let hovered = null, seen = 0, hovAt = [0, 0];   // clicking takes the part the label is showing, even if it swung away meanwhile
   function hit(x, y, r = 9) {
     const on = pick.filter(c => c.userData.part.group.visible), at = (x, y) => { mouse.set(x / v.w * 2 - 1, 1 - y / v.h * 2); ray.setFromCamera(mouse, v.cam); return ray.intersectObjects(on, false)[0]?.object.userData.part || null; };
     const p = at(x, y); if (p && !['plate', 'case', 'strap', 'bezel', 'dial'].includes(p.id)) return p;
@@ -268,7 +268,11 @@ const start = async () => {
     const e0 = mv.events.length ? mv.events[mv.events.length - 1].t : 0, mt = mv.t, a0 = mv.al; mv.advance(dt * speed);
     for (const e of mv.events) if (e.t > e0 && e.t >= mt - 1e-9) snd.tick(e, (e.t - mt) / speed, speed);
     snd.whirr(mv.missing() ? (mv.vfree * PER.barrel * .12) : 0);
-    if (mx >= 0 && !ptr.size && frames % 3 === 0 && tour < 0) { hoverSet(hovered = hit(mx, my), mx, my); hovAt = [mx, my]; }
+    if (mx >= 0 && !ptr.size && frames % 3 === 0 && tour < 0) {
+      // mouse held still over something that swings: it comes back three times a second, so don't let the label flicker
+      const h = hit(mx, my), now = performance.now(), still = hypot(mx - hovAt[0], my - hovAt[1]) < 2; if (h === hovered) seen = now; else if (!still || !hovered || !SMALL.has(hovered.id) || now - seen > 600) { hovered = h; seen = now; }
+      hoverSet(hovered, mx, my); hovAt = [mx, my];
+    }
     pose(dt); light(dt); place(dt); autofocus(dt); v.render(); if (frames % 6 === 0) health();
     const dead = mv.turns <= 0 && !mv.gone.size; if (dead && !winding && frames % 400 === 60) note('Out of power. Hold Wind to bring it back.', 6000);
     // settle on the best quality this machine can hold

@@ -23,6 +23,11 @@ def t_parts(ids=('pallet', 'balance', 'centre')):
         ready(p); p.wait_for_timeout(800)
         ok('click a part shows its card', click_part(p, 'balanceCock') and p.locator('#cname').inner_text() == 'Balance cock'); p.keyboard.press('Escape')
         ok('pick the pallet fork through the movement', click_part(p, 'pallet') and p.locator('#card').is_visible() and p.locator('#cname').inner_text() == 'Pallet fork', p.locator('#cname').inner_text()); p.keyboard.press('Escape')
+        # hold the mouse still on the swinging fork: the label must not flicker to what's behind it
+        for x, y in find(p, 'pallet'):
+            p.mouse.move(x, y); p.wait_for_timeout(70)
+            if p.evaluate('()=>document.getElementById("tip").textContent') == 'Pallet fork': break
+        names = p.evaluate('()=>new Promise(r=>{const s={};const t=performance.now();(function f(){const n=document.getElementById("tip").textContent;s[n]=(s[n]||0)+1;performance.now()-t<2500?requestAnimationFrame(f):r(s)})()})'); ok('label holds still on the swinging fork', list(names) == ['Pallet fork'], names); p.mouse.move(5, 300)
         for id in ids:
             t0 = p.evaluate('()=>[watch.mv.turns,watch.hand()[1],watch.mv.beats]'); p.evaluate('i=>{watch.select(watch.parts[i])}', id); p.wait_for_timeout(100); p.click('#pull'); p.wait_for_timeout(3500)
             if id == 'pallet': p.screenshot(path=str(ROOT/'shots/pulled.png'))
