@@ -1,5 +1,5 @@
 // How it works, in seven sentences.
-const hands = ['hourHand', 'minuteHand', 'secondsHand'], open = ['bezel', 'dial', ...hands];
+const hands = ['hourHand', 'minuteHand', 'secondsHand'], open = ['bezel', 'dial', 'gauge', ...hands];
 export const TOUR = [
   { text: 'It starts with a coiled spring that badly wants to unwind.', cam: { x: 5.7, y: 5.2, d: .36, yaw: .25, pitch: -.3 }, away: [...open, 'ratchet', 'crownW', 'click', 'barrelBridge', 'hourW', 'minuteW', 'cannon'], lit: ['barrel'] },
   { text: 'It pushes four wheels, each spinning faster than the one before.', cam: { x: -3, y: -.6, d: .46, yaw: -.2, pitch: -.25 }, away: [...open, 'ratchet', 'crownW', 'click', 'barrelBridge', 'trainBridge', 'escapeBridge', 'hourW', 'minuteW', 'cannon'], lit: ['centre', 'third', 'fourth', 'escape'] },

@@ -52718,9 +52718,10 @@ ${$aa15e1bac241784c$var$range($aa15e1bac241784c$var$HEAD_WIDTH).map((row) => `  
     m.silver = metal("#ebe3d6", 0.24, { map: sh, normalMap: st, anisotropy: 0.35, anisotropyRotation: PI / 2 });
     m.silverEdge = metal("#fff6e6", 0.07);
     m.silverSide = metal("#b9b0a2", 0.34);
-    m.plate = metal("#777372", 0.3, { normalMap: scale(pl.nor, 3.3), anisotropy: 0.85, anisotropyMap: scale(pl.dir, 3.3) });
+    m.plate = metal("#777372", 0.3, { normalMap: scale(pl.nor, 3.3), normalScale: new Vector2(0.7, 0.7), anisotropy: 0.85, anisotropyMap: scale(pl.dir, 3.3) });
     m.plateSide = metal("#9a9794", 0.3);
     m.plateEdge = metal("#dcd8d2", 0.1);
+    m.plateBack = metal("#c9bfae", 0.3, { anisotropy: 0.85, anisotropyMap: centred(circ, 17), normalMap: centred(rg, 17), normalScale: new Vector2(0.5, 0.5) });
     m.brass = (R2) => metal("#e3b264", 0.27, { anisotropy: 0.75, anisotropyMap: centred(circ, R2), normalMap: centred(rg, R2), normalScale: new Vector2(0.6, 0.6) });
     m.brassEdge = metal("#f6cd86", 0.1);
     m.brassSide = metal("#d8a557", 0.28);
@@ -53045,6 +53046,7 @@ void main(){vec3 c=texture2D(tDiffuse,u).rgb;float d0=dist(u),s0=coc(d0),t=1.;ve
   var crown = [barrel[0] + Math.sqrt(D.ratchetCrown ** 2 - barrel[1] ** 2), 0];
   var minute = polar(D.cannonMinute, 200);
   var P = { centre, barrel, third, fourth, escape, pallet, balance, crown, minute };
+  P.gauge = [-6.4, 8.9];
   var R_PLATE = 16.5;
   var BAL = { R: 4.6, w: 0.55, spring: 2.35 };
   var Z = {
@@ -53726,7 +53728,7 @@ void main(){vec3 c=texture2D(tDiffuse,u).rgb;float d0=dist(u),s0=coc(d0),t=1.;ve
     let p = part("plate", { name: "Mainplate", text: "The floor of the watch. Everything stands on it. The overlapping circles were traditionally rubbed on by hand, one at a time.", lift: 0, keep: true });
     {
       const wells = [circle(...P.barrel, 1), circle(...P.balance, 0.7), ...["centre", "third", "fourth", "escape", "pallet"].map((k) => circle(...P[k], 0.56, 40))];
-      p.add([m.plate, m.plateEdge, m.plateSide, m.plate], extrude([circle(0, 0, R_PLATE, 256), ...wells], ...Z.plate, { bevel: 0.15 }));
+      p.add([m.plate, m.plateEdge, m.plateSide, m.plateBack], extrude([circle(0, 0, R_PLATE, 256), ...wells], ...Z.plate, { bevel: 0.15 }));
       for (const k of ["centre", "third", "fourth", "escape", "pallet"]) {
         jewel(p, ...P[k], 0, 0.5, false);
       }
@@ -54012,6 +54014,25 @@ void main(){vec3 c=texture2D(tDiffuse,u).rgb;float d0=dist(u),s0=coc(d0),t=1.;ve
         for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) / 34.4 + 0.5, u.getY(i) / 34.4 + 0.5);
       }
     });
+    p = part("gauge", { name: "Power gauge", text: "Hours left before it needs winding. Hold Wind and watch it climb.", lift: 26 });
+    {
+      const [gx, gy] = P.gauge, uvd = (g) => {
+        const u = g.attributes.uv;
+        for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) / 34.4 + 0.5, u.getY(i) / 34.4 + 0.5);
+        return g;
+      };
+      p.add([enamel, m.case, m.case, m.steelSide], uvd(extrude([circle(gx, gy, 2.35, 120)], 3.55, 3.78, { bevel: 0.05 })));
+      p.add(m.steel, tube(2.3, 2.48, 3.4, 3.86, 0.04, 120), gx, gy);
+      p.add(m.silver, cyl(2, 3.2, 3.56), gx, gy);
+      p.add(m.silverSide, cyl(0.6, 0, 3.25), gx, gy);
+      p.needle = new T.Group();
+      p.needle.position.set(gx, gy, 0);
+      const f = sd.or(0.15, sd.circle(0, 0, 0.22), sd.cap([0, 0], [0, 1.85], 0.08, 0.03), sd.cap([0, 0], [0, -0.5], 0.07, 0.13));
+      const me = new T.Mesh(merge([extrude([contour(f, 2.2, 0.025)[0]], 3.94, 4, { bevel: 0.02, bottomBevel: 0 }), cyl(0.1, 3.7, 4.06)]), m.blue);
+      p.needle.add(me);
+      p.spin.add(p.needle);
+    }
+    p.done();
     p = part("case", { name: "Case", text: "Forty-one millimetres of polished steel.", lift: 0, keep: true });
     p.add(m.case, lathe([[17.35, -2.4], [17.9, -3], [18.9, -3], [19.9, -1.9], [20.1, -1.3]], 200));
     p.add(m.caseBrush, lathe([[20.1, -1.3], [20.45, -0.9], [20.45, 4.2], [20.1, 4.68]], 200));
@@ -54062,18 +54083,34 @@ void main(){vec3 c=texture2D(tDiffuse,u).rgb;float d0=dist(u),s0=coc(d0),t=1.;ve
       p.spin.add(me);
     }
     p = part("strap", { name: "Strap", text: "Leather, stitched along both sides.", lift: 0, keep: true });
-    strap(p, m);
-    p.done();
+    {
+      strap(p, m, false);
+      p.done();
+      const q = { list: /* @__PURE__ */ new Map(), add(mat, g, x = 0, y = 0, z = 0) {
+        g.translate(x, y, z);
+        if (!this.list.has(mat)) this.list.set(mat, []);
+        this.list.get(mat).push(g);
+      } };
+      strap(q, m, true);
+      p.spin.traverse((c) => {
+        if (!c.isMesh) return;
+        const g = merge(q.list.get(c.material));
+        c.geometry.morphAttributes.position = [g.attributes.position];
+        c.geometry.morphAttributes.normal = [g.attributes.normal];
+        c.updateMorphTargets();
+        c.frustumCulled = false;
+      });
+    }
     return parts;
   }
-  function strap(p, m) {
+  function strap(p, m, open2) {
     for (const s of [1, -1]) {
       const L = 84, n = 130, pos = [], nor = [], uv = [], ix = [], sec = 22;
       const walk = (p2) => {
         let y = 21.9, z = -1.2;
         const r = [];
         for (let i = 0; i <= n; i++) {
-          const t = i / n, a = 0.12 + (PI3 - 0.12) * Math.pow(t, p2);
+          const t = i / n, a = open2 ? 0.1 + 0.42 * t : 0.12 + (PI3 - 0.12) * Math.pow(t, p2);
           r.push([y, z, a, t]);
           y += cos4(a) * L / n;
           z -= sin4(a) * L / n;
@@ -54204,6 +54241,16 @@ void main(){vec3 c=texture2D(tDiffuse,u).rgb;float d0=dist(u),s0=coc(d0),t=1.;ve
       text(g, String(s), fx + 2.93 * Math.sin(a), fy + 2.93 * Math.cos(a), 0.72, 500);
       text(l, String(s), fx + 2.93 * Math.sin(a), fy + 2.93 * Math.cos(a), 0.72, 500, "#fff");
     }
+    {
+      const [x, y] = P.gauge, A2 = (h) => (-120 + h / 46 * 240) / 360 * T;
+      for (let h = 0; h <= 46; h += 2) tick(x, y, A2(h), h % 12 && h !== 46 ? 1.88 : 1.72, 2.08, h % 12 && h !== 46 ? 0.04 : 0.08, h < 8 ? "#b3262e" : ink);
+      for (const h of [0, 12, 24, 36, 46]) {
+        const a = A2(h), q = [x + 1.33 * Math.sin(a), y + 1.33 * Math.cos(a)];
+        text(g, String(h), ...q, 0.58, 500, h ? ink : "#b3262e");
+        text(l, String(h), ...q, 0.58, 500, "#fff");
+      }
+      text(g, "hours", x, y - 1.45, 0.5, 500);
+    }
     const t = (c2, srgb) => {
       const x = new CanvasTexture(c2);
       x.anisotropy = 16;
@@ -54269,17 +54316,17 @@ void main(){vec3 c=texture2D(tDiffuse,u).rgb;float d0=dist(u),s0=coc(d0),t=1.;ve
         g.restore();
         x += w;
       }
-      script(g, state.name || "One of one", 640, 1040, 330, 760, 6);
+      script(g, state.name || "One of one", 655, 1230, 330, 760, 6);
       g.font = "500 60px Jost, sans-serif";
-      g.fillText(state.name ? "number one of one" : "number one", 640, 1290);
+      g.fillText(state.name ? "number one of one" : "number one", 655, 1470);
     });
-    const mat = (t) => new MeshPhysicalMaterial({ color: "#c8892e", metalness: 1, roughness: 0.28, alphaMap: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+    const mat = (t, color = "#c8892e") => new MeshPhysicalMaterial({ color, metalness: 1, roughness: 0.28, alphaMap: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
     for (const o of [cock, back]) {
       const d = o.draw;
       o.draw = d;
       o.t.premultiplyAlpha = true;
     }
-    return { cock: mat(cock.t), back: mat(back.t), redraw: () => {
+    return { cock: mat(cock.t), back: mat(back.t, "#4d1f16"), redraw: () => {
       cock.draw();
       back.draw();
     } };
@@ -54614,7 +54661,7 @@ void main(){vec3 c=texture2D(tDiffuse,u).rgb;float d0=dist(u),s0=coc(d0),t=1.;ve
 
   // src/tour.js
   var hands = ["hourHand", "minuteHand", "secondsHand"];
-  var open = ["bezel", "dial", ...hands];
+  var open = ["bezel", "dial", "gauge", ...hands];
   var TOUR = [
     { text: "It starts with a coiled spring that badly wants to unwind.", cam: { x: 5.7, y: 5.2, d: 0.36, yaw: 0.25, pitch: -0.3 }, away: [...open, "ratchet", "crownW", "click", "barrelBridge", "hourW", "minuteW", "cannon"], lit: ["barrel"] },
     { text: "It pushes four wheels, each spinning faster than the one before.", cam: { x: -3, y: -0.6, d: 0.46, yaw: -0.2, pitch: -0.25 }, away: [...open, "ratchet", "crownW", "click", "barrelBridge", "trainBridge", "escapeBridge", "hourW", "minuteW", "cannon"], lit: ["centre", "third", "fourth", "escape"] },
@@ -54865,6 +54912,11 @@ void main(){vec3 c=texture2D(tDiffuse,u).rgb;float d0=dist(u),s0=coc(d0),t=1.;ve
       const sw = calm || Q2.has("still") ? 0 : clamp2((idle - 1) / 4), t = performance.now() / 1e3, any = outEase * (wide() ? 0.24 : 0.6), e = ease(clamp2(apart));
       const y = cam.yaw + sw * 0.07 * sin5(t * 0.31), p = cam.pitch + sw * 0.045 * sin5(t * 0.23 + 1), d = base() * cam.d * (1 + any * (1 - min(1, abs(1 - cam.d))) + e * 0.55), z = cam.z + e * 24;
       const low = tour >= 0 ? $("cap").offsetHeight + 30 : photo ? 0 : $("bar").offsetHeight + 30 + (v.w <= 1180 && !$("card").hidden ? $("card").offsetHeight + 10 : 0);
+      const flat = max(ease(clamp2((0.3 - cos5(y) * cos5(p)) / 0.5)), ease(clamp2(e * 3)));
+      strapK += (flat - strapK) * (calm ? 1 : 1 - exp(-dt * 4));
+      parts.strap.spin.children.forEach((c) => {
+        if (c.morphTargetInfluences) c.morphTargetInfluences[0] = strapK;
+      });
       lowS += (low - lowS) * k;
       const up2 = -lowS / v.h * d * Math.tan(FOV / 2) * (v.w > 1180 && tour < 0 ? 0.75 : 1);
       v.cam.position.set(cam.x + d * sin5(y) * cos5(p), cam.y + d * sin5(p), z + d * cos5(y) * cos5(p));
@@ -54881,7 +54933,7 @@ void main(){vec3 c=texture2D(tDiffuse,u).rgb;float d0=dist(u),s0=coc(d0),t=1.;ve
       v.key.target.position.set(0, 0, e * 20);
       v.key.position.set(-48, 62, 72 + e * 20);
     }
-    let outEase = 0, lowS = 80, photo = null;
+    let strapK = 0, outEase = 0, lowS = 80, photo = null;
     const mid = new Vector2(), fr = new Raycaster();
     fr.firstHitOnly = true;
     function autofocus(dt) {
@@ -54982,6 +55034,7 @@ void main(){vec3 c=texture2D(tDiffuse,u).rgb;float d0=dist(u),s0=coc(d0),t=1.;ve
       parts.stem.axis.rotation.x = wr * N.ratchet / 12;
       const tooth = (wr / TAU * N.ratchet % 1 + 1) % 1;
       rot2("click", parts.click.want ? 0 : -0.13 * (tooth < 0.85 ? tooth / 0.85 : (1 - tooth) / 0.15));
+      parts.gauge.needle.rotation.z = -(-120 + clamp2(mv.reserve() / 46) * 240) * PI4 / 180;
       let anyOut = 0;
       const e = ease(clamp2(apart));
       for (const p of list) {

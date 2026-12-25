@@ -41,6 +41,7 @@ const crown = [barrel[0] + Math.sqrt(D.ratchetCrown ** 2 - barrel[1] ** 2), 0];
 const minute = polar(D.cannonMinute, 200);
 export const P = { centre, barrel, third, fourth, escape, pallet, balance, crown, minute };
 
+P.gauge = [-6.4, 8.9];                                 // power gauge
 export const R_PLATE = 16.5;
 export const BAL = { R: 4.6, w: .55, spring: 2.35 };
 
@@ -84,7 +85,7 @@ export function solids() {
     ['roller', ...P.balance, .95, ...Z.roller, 'balance'],
     ['centre arbor', ...P.centre, .35, 0, 5.8, 'centre'], ['third arbor', ...P.third, .22, 0, 2.95, 'third'],
     ['fourth arbor', ...P.fourth, .2, 0, 5.0, 'fourth'], ['escape arbor', ...P.escape, .18, 0, 2.95, 'escape'],
-    ['pallet arbor', ...P.pallet, .18, 0, 1.9, 'pallet'], ['balance staff', ...P.balance, .2, 0, 4.1, 'balance']);
+    ['gauge', ...P.gauge, 2.35, 3.3, 4.2, 'gauge'], ['gauge post', ...P.gauge, .6, 0, 3.3, 'gauge'], ['pallet arbor', ...P.pallet, .18, 0, 1.9, 'pallet'], ['balance staff', ...P.balance, .2, 0, 4.1, 'balance']);
   return s;
 }
 export function clearances(min = .05) {

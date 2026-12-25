@@ -105,12 +105,13 @@ const start = async () => {
     idle += dt; const sw = calm || Q.has('still') ? 0 : clamp((idle - 1) / 4), t = performance.now() / 1000, any = outEase * (wide() ? .24 : .6), e = ease(clamp(apart));
     const y = cam.yaw + sw * .07 * sin(t * .31), p = cam.pitch + sw * .045 * sin(t * .23 + 1), d = base() * cam.d * (1 + any * (1 - min(1, abs(1 - cam.d))) + e * .55), z = cam.z + e * 24;
     // keep the watch centred in whatever space the panels leave free
-    const low = tour >= 0 ? $('cap').offsetHeight + 30 : photo ? 0 : $('bar').offsetHeight + 30 + (v.w <= 1180 && !$('card').hidden ? $('card').offsetHeight + 10 : 0); lowS += (low - lowS) * k; const up = -lowS / v.h * d * Math.tan(FOV / 2) * (v.w > 1180 && tour < 0 ? .75 : 1);
+    const low = tour >= 0 ? $('cap').offsetHeight + 30 : photo ? 0 : $('bar').offsetHeight + 30 + (v.w <= 1180 && !$('card').hidden ? $('card').offsetHeight + 10 : 0); const flat = max(ease(clamp((.3 - cos(y) * cos(p)) / .5)), ease(clamp(e * 3))); strapK += (flat - strapK) * (calm ? 1 : 1 - exp(-dt * 4)); parts.strap.spin.children.forEach(c => { if (c.morphTargetInfluences) c.morphTargetInfluences[0] = strapK; });
+    lowS += (low - lowS) * k; const up = -lowS / v.h * d * Math.tan(FOV / 2) * (v.w > 1180 && tour < 0 ? .75 : 1);
     v.cam.position.set(cam.x + d * sin(y) * cos(p), cam.y + d * sin(p), z + d * cos(y) * cos(p)); v.cam.lookAt(cam.x, cam.y, z);
     v.cam.translateY(up);
     const s = v.key.shadow.camera, R = 26 + 26 * e + 20 * outEase; if (abs(s.right - R) > .5) { s.left = -R; s.right = R; s.top = R; s.bottom = -R; s.updateProjectionMatrix(); } v.key.target.position.set(0, 0, e * 20); v.key.position.set(-48, 62, 72 + e * 20);
   }
-  let outEase = 0, lowS = 80, photo = null;
+  let strapK = 0, outEase = 0, lowS = 80, photo = null;
   // autofocus on whatever is in the middle
   const mid = new THREE.Vector2(), fr = new THREE.Raycaster(); fr.firstHitOnly = true;
   function autofocus(dt) { if (frames % 5 === 0 || dt > .5) { mid.set(0, lowS / v.h * .8); fr.setFromCamera(mid, v.cam); const h = fr.intersectObjects(pick.filter(c => c.userData.part.group.visible), false)[0], far = v.cam.position.distanceTo(new THREE.Vector3(cam.x, cam.y, cam.z)); want = h && apart < .1 ? h.distance * Math.abs(fr.ray.direction.dot(v.cam.getWorldDirection(new THREE.Vector3()))) : far; } v.focus += (want - v.focus) * (1 - exp(-dt * 6)); }
@@ -136,6 +137,7 @@ const start = async () => {
     const a = mv.angle('centre') + parts.centre.vis + hand; rot('minuteHand', a); rot('cannon', a); rot('minuteW', -a * N.cannon / N.minute); rot('hourW', a / 12); rot('hourHand', a / 12); rot('secondsHand', mv.angle('fourth') + parts.fourth.vis + sec);
     const wr = windRot - (mv.clickSpin || 0) * TAU; rot('ratchet', wr); rot('crownW', -wr * N.ratchet / N.crown); parts.stem.axis.rotation.x = wr * N.ratchet / 12;
     const tooth = (wr / TAU * N.ratchet % 1 + 1) % 1; rot('click', parts.click.want ? 0 : -.13 * (tooth < .85 ? tooth / .85 : (1 - tooth) / .15));
+    parts.gauge.needle.rotation.z = -(-120 + clamp(mv.reserve() / 46) * 240) * PI / 180;
     let anyOut = 0; const e = ease(clamp(apart));
     for (const p of list) {
       const wantOut = p.want || (tourLift.has(p.id) ? 1 : 0); p.out = clamp(p.out + sign(wantOut - p.out) * min(abs(wantOut - p.out), dt / (calm ? .01 : .95))); if (p.hopT > 0) p.hopT = max(0, p.hopT - dt / (calm ? .01 : 1.15));

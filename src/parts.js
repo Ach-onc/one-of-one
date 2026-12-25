@@ -71,7 +71,7 @@ export function buildParts(m, dialTex, sign, backTex) {
   // ================= the parts =================
   let p = part('plate', { name: 'Mainplate', text: 'The floor of the watch. Everything stands on it. The overlapping circles were traditionally rubbed on by hand, one at a time.', lift: 0, keep: true });
   { const wells = [circle(...P.barrel, 1.0), circle(...P.balance, .7), ...['centre', 'third', 'fourth', 'escape', 'pallet'].map(k => circle(...P[k], .56, 40))];
-    p.add([m.plate, m.plateEdge, m.plateSide, m.plate], extrude([circle(0, 0, R_PLATE, 256), ...wells], ...Z.plate, { bevel: .15 }));
+    p.add([m.plate, m.plateEdge, m.plateSide, m.plateBack], extrude([circle(0, 0, R_PLATE, 256), ...wells], ...Z.plate, { bevel: .15 }));
     for (const k of ['centre', 'third', 'fourth', 'escape', 'pallet']) { jewel(p, ...P[k], 0, .5, false); }
     jewel(p, ...P.balance, 0, .42); jewel(p, ...P.barrel, 0, .73);
     for (const [k, r] of [['centre', .52], ['third', .52], ['fourth', .52], ['escape', .52], ['pallet', .52]]) p.add(m.ruby, lathe([[r * .3, -1.62], [.0, -1.62]].reverse(), 24), ...P[k]);
@@ -195,6 +195,11 @@ export function buildParts(m, dialTex, sign, backTex) {
   { const [fx, fy] = P.fourth; p.add([enamel, m.case, m.case, m.steelSide], extrude([circle(fx, fy, 3.75, 160), circle(fx, fy, 2.5, 128)], 4.86, 5.04, { bevel: .05 })); }
   p.done(); p.group.traverse(c => { if (c.isMesh) { const u = c.geometry.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) / 34.4 + .5, u.getY(i) / 34.4 + .5); } });
 
+  p = part('gauge', { name: 'Power gauge', text: 'Hours left before it needs winding. Hold Wind and watch it climb.', lift: 26 });
+  { const [gx, gy] = P.gauge, uvd = g => { const u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) / 34.4 + .5, u.getY(i) / 34.4 + .5); return g; };
+    p.add([enamel, m.case, m.case, m.steelSide], uvd(extrude([circle(gx, gy, 2.35, 120)], 3.55, 3.78, { bevel: .05 }))); p.add(m.steel, tube(2.3, 2.48, 3.4, 3.86, .04, 120), gx, gy); p.add(m.silver, cyl(2.0, 3.2, 3.56), gx, gy); p.add(m.silverSide, cyl(.6, 0, 3.25), gx, gy);
+    p.needle = new T.Group(); p.needle.position.set(gx, gy, 0); const f = sd.or(.15, sd.circle(0, 0, .22), sd.cap([0, 0], [0, 1.85], .08, .03), sd.cap([0, 0], [0, -.5], .07, .13)); const me = new T.Mesh(merge([extrude([contour(f, 2.2, .025)[0]], 3.94, 4.0, { bevel: .02, bottomBevel: 0 }), cyl(.1, 3.7, 4.06)]), m.blue); p.needle.add(me); p.spin.add(p.needle); } p.done();
+
   // case, glass, strap
   p = part('case', { name: 'Case', text: 'Forty-one millimetres of polished steel.', lift: 0, keep: true });
   p.add(m.case, lathe([[17.35, -2.4], [17.9, -3.0], [18.9, -3.0], [19.9, -1.9], [20.1, -1.3]], 200));
@@ -206,16 +211,17 @@ export function buildParts(m, dialTex, sign, backTex) {
   p = part('bezel', { name: 'Bezel and sapphire', text: 'Clear sapphire, second only to diamond for scratches.', lift: 58, keep: false });
   p.add(m.case, lathe([[17.4, 4.7], [20.0, 4.7], [20.0, 5.0], [19.75, 5.2], [19.55, 6.3], [18.9, 7.0], [18.0, 7.25], [17.5, 7.1], [17.42, 6.9]], 200)); p.add(m.caseBrush, lathe([[17.42, 6.9], [17.05, 5.3], [17.4, 5.2], [17.4, 4.7]], 200)); p.done();
   { const g = []; const R = 62, n = 24; for (let i = 0; i <= n; i++) { const r = 17.5 * (1 - i / n); g.push([r, 7.0 + Math.sqrt(R * R - r * r) - Math.sqrt(R * R - 17.5 * 17.5)]); } const me = new T.Mesh(lathe(g, 120, { crease: 1 }), m.glass); me.userData.part = p; me.userData.glass = true; me.renderOrder = 10; p.spin.add(me); }
-  p = part('strap', { name: 'Strap', text: 'Leather, stitched along both sides.', lift: 0, keep: true }); strap(p, m); p.done();
+  p = part('strap', { name: 'Strap', text: 'Leather, stitched along both sides.', lift: 0, keep: true }); { strap(p, m, false); p.done(); const q = { list: new Map(), add(mat, g, x = 0, y = 0, z = 0) { g.translate(x, y, z); if (!this.list.has(mat)) this.list.set(mat, []); this.list.get(mat).push(g); } }; strap(q, m, true); // the same strap laid open, to blend towards
+    p.spin.traverse(c => { if (!c.isMesh) return; const g = merge(q.list.get(c.material)); c.geometry.morphAttributes.position = [g.attributes.position]; c.geometry.morphAttributes.normal = [g.attributes.normal]; c.updateMorphTargets(); c.frustumCulled = false; }); }
   return parts;
 }
 
-function strap(p, m) {
+function strap(p, m, open) {
   // walk along a curve that leaves the lugs and falls away behind the watch
   for (const s of [1, -1]) {
     // the bend is solved so both halves meet behind the watch, as if it were buckled
     const L = 84, n = 130, pos = [], nor = [], uv = [], ix = [], sec = 22;
-    const walk = p => { let y = 21.9, z = -1.2; const r = []; for (let i = 0; i <= n; i++) { const t = i / n, a = .12 + (PI - .12) * Math.pow(t, p); r.push([y, z, a, t]); y += cos(a) * L / n; z -= sin(a) * L / n; } return r; };
+    const walk = p => { let y = 21.9, z = -1.2; const r = []; for (let i = 0; i <= n; i++) { const t = i / n, a = open ? .10 + .42 * t : .12 + (PI - .12) * Math.pow(t, p); r.push([y, z, a, t]); y += cos(a) * L / n; z -= sin(a) * L / n; } return r; };
     let lo = .1, hi = 1; for (let k = 0; k < 30; k++) { const m = (lo + hi) / 2; walk(m)[n][0] > 0 ? hi = m : lo = m; } const rows = walk(lo);
     rows.forEach(([y, z, a, t], i) => {
       const W = 9.75 - 1.4 * Math.min(1, t * 1.4), H = 1.75 - .75 * Math.min(1, t * 2.4);

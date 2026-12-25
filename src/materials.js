@@ -47,8 +47,9 @@ export function makeMaterials() {
   const metal = (color, roughness, o = {}) => P({ color, metalness: 1, roughness, ...o });
   m.silver = metal('#ebe3d6', .24, { map: sh, normalMap: st, anisotropy: .35, anisotropyRotation: PI / 2 });
   m.silverEdge = metal('#fff6e6', .07); m.silverSide = metal('#b9b0a2', .34);
-  m.plate = metal('#777372', .3, { normalMap: scale(pl.nor, 3.3), anisotropy: .85, anisotropyMap: scale(pl.dir, 3.3) });
+  m.plate = metal('#777372', .3, { normalMap: scale(pl.nor, 3.3), normalScale: new THREE.Vector2(.7, .7), anisotropy: .85, anisotropyMap: scale(pl.dir, 3.3) });
   m.plateSide = metal('#9a9794', .3); m.plateEdge = metal('#dcd8d2', .1);
+  m.plateBack = metal('#c9bfae', .3, { anisotropy: .85, anisotropyMap: centred(circ, 17), normalMap: centred(rg, 17), normalScale: new THREE.Vector2(.5, .5) });
   m.brass = R => metal('#e3b264', .27, { anisotropy: .75, anisotropyMap: centred(circ, R), normalMap: centred(rg, R), normalScale: new THREE.Vector2(.6, .6) });
   m.brassEdge = metal('#f6cd86', .1); m.brassSide = metal('#d8a557', .28);
   m.rose = R => metal('#dfa27a', .24, { anisotropy: .7, anisotropyMap: centred(circ, R) }); m.roseEdge = metal('#f2bd97', .09);
