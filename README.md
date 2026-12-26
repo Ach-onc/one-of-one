@@ -4,8 +4,11 @@ A mechanical watch that really runs, on your screen. It tells the right time bec
 a coiled spring pushes four wheels, a fork with two rubies lets one tooth past at a time, and a swinging
 wheel tells the fork when.
 
-**Double-click `Open the watch.bat`.** It opens in its own window on the good graphics card.
-(`index.html` also works in any browser, just with simpler graphics if the browser picks the weak chip. No internet needed.)
+![The watch](docs/screenshot.jpg)
+
+## Run it
+Press **Code → Download ZIP** and unzip. On Windows, double-click `Open the watch.bat`: it opens in its own window
+and asks for the faster graphics card. Anywhere else, open `index.html` in a browser. No internet needed.
 
 ## Things to try
 - Pull out the **pallet fork** (click it, then *Pull it out*) and watch the hands go crazy. Put it back and it recovers.
@@ -43,3 +46,7 @@ wheel tells the fork when.
 - `python tools/js.py tools/check_random.js`: over a thousand random repairs, and it must restart every time
 - `python tools/test_app.py`: uses the page like a person
 - `python tools/film.py ...`: renders `one-of-one-film.mp4`
+
+## Credits
+[three.js](https://threejs.org), [N8AO](https://github.com/N8python/n8ao) and
+[three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh); the Jost and Pinyon Script fonts.
